@@ -1,0 +1,37 @@
+#phoneNav{display:none}
+#offlineNotice:not([hidden]){position:fixed;top:env(safe-area-inset-top);background:#872519;color:white;z-index:100;padding:10px;left:0;right:0;text-align:center}
+#installHelp{margin:auto;width:min(92%,420px);padding:22px;border-radius:8px}
+#installHelp p{margin:16px 0}
+#installHelp::backdrop{background:#2228}
+@media screen and (max-width:1023px){
+  #toast{bottom:calc(76px + env(safe-area-inset-bottom));pointer-events:none}
+  body .mobile-topbar{will-change:auto;top:auto}
+  body .mobile-topbar{position:static;padding-top:calc(8px + env(safe-area-inset-top));transform:none!important;opacity:1!important;pointer-events:auto!important}
+  #mainContent{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+  #phoneNav{display:flex;position:fixed;inset:auto 0 0;z-index:35;background:white;box-shadow:0 -2px 14px #1111;padding:5px 6px calc(5px + env(safe-area-inset-bottom));border-top:1px solid #ddd}
+  #phoneNav button{flex:1;min-height:50px;font-size:14px;font-weight:600;border-radius:8px}
+  #phoneNav [aria-current=location]{color:#ad1717;background:#feecec}
+  #installApp{color:#087559}
+  #mainContent .hero-panel{display:none}
+  html{scroll-padding-bottom:90px}
+  #adminPanel .tab-btn{min-height:44px;flex:1 1 auto}
+  body dialog{margin:auto;max-height:86dvh!important}
+}
+@media screen and (max-width:700px){
+  #mainContent{padding-inline:10px}
+  #dashboardSection{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #dashboardSection>*:last-child{grid-column:1/-1}
+  #mainContent .metric-card{padding:14px;min-height:0}
+  #adminPanel :is(label,div,section){min-width:0;max-width:100%;overflow-wrap:anywhere}
+  body :is(input,select,textarea):not([type=checkbox]){font-size:16px!important;max-width:100%;min-height:44px}
+  #adminPanel input[type=checkbox]{width:22px;height:22px;accent-color:#b91c1c}
+  #adminPanel .phone-table,#adminPanel .phone-table :is(tbody,tr){display:block;width:100%;min-width:0!important}
+  #adminPanel .phone-table thead th:not(:has(input)){display:none}
+  #adminPanel .phone-table thead th:has(input)::after{content:' เลือกทั้งหมด'}
+  #adminPanel .phone-table tbody tr{border-bottom:5px solid #edf0f3;padding:8px 0}
+  #adminPanel .phone-table td{display:block;white-space:normal;overflow-wrap:anywhere;padding:7px 10px;text-align:left;width:auto}
+  #adminPanel .phone-table td[data-field]{display:grid;grid-template-columns:32% minmax(0,1fr);gap:6px}
+  #adminPanel .phone-table td[data-field]::before{content:attr(data-field);color:#615c5a;font-size:13px;grid-row:1/12}
+  #adminPanel .phone-table td>*{grid-column:2;max-width:100%;min-width:0}
+  #adminPanel summary{padding:12px 0;color:#a61919}
+}
