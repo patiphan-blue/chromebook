@@ -1,9 +1,11 @@
 const API_URL = "https://script.google.com/macros/s/AKfycbzZgri1saLnzCrQ2WPyCIeqWMA_r9L0h9Faodi8WTczJjqp4BwTVK9-AKnM0yMFvhrJ/exec";
 const IMPORT_CHUNK_SIZE = 400;
-const DASHBOARD_CACHE_KEY = 'chromebook_dashboard_snapshot_v1';
+const DASHBOARD_CACHE_KEY = 'chromebook_dashboard_snapshot_v2';
+localStorage.removeItem('chromebook_dashboard_snapshot_v1');
+localStorage.removeItem('chromebook_admin');
 
 const state = {
-  admin: JSON.parse(localStorage.getItem('chromebook_admin') || 'null'),
+  admin: JSON.parse(sessionStorage.getItem('chromebook_admin') || 'null'),
   studentRows: [],
   borrowRows: [],
   bulkLoanRows: [],
@@ -53,7 +55,7 @@ function bindEvents() {
       if (button.classList.contains('side-link')) {
         document.querySelectorAll('.side-link').forEach((link) => link.classList.toggle('active', link === button));
       }
-      if (button.dataset.scrollTarget === 'adminPanel' && !state.admin) {
+      if (['adminPanel','tableSection'].includes(button.dataset.scrollTarget) && !state.admin) {
         openLoginModal();
         return;
       }
@@ -216,6 +218,7 @@ function renderAuthState() {
   renderActiveDashboardTable();
   const loggedIn = Boolean(state.admin);
   document.getElementById('adminPanel').classList.toggle('hidden', !loggedIn);
+  document.getElementById('tableSection').classList.toggle('hidden', !loggedIn);
   document.getElementById('openLoginBtn').classList.toggle('hidden', loggedIn);
   document.getElementById('logoutBtn').classList.toggle('hidden', !loggedIn);
   document.getElementById('mobileLoginBtn').classList.toggle('hidden', loggedIn);
@@ -250,7 +253,9 @@ async function onLogin(event) {
       password: document.getElementById('password').value,
     });
     state.admin = res;
-    localStorage.setItem('chromebook_admin', JSON.stringify(res));
+    sessionStorage.setItem('chromebook_admin', JSON.stringify(res));
+    document.getElementById('password').value = '';
+    loadPublicDashboard();
     closeLoginModal();
     renderAuthState();
     document.getElementById('adminPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -263,10 +268,14 @@ async function onLogin(event) {
 }
 
 function logout() {
+  api('logout').catch(() => {});
+  clearSession();
+}
+
+function clearSession() {
   state.admin = null;
-  localStorage.removeItem('chromebook_admin');
-  renderAuthState();
-  toast('ออกจากระบบแล้ว');
+  sessionStorage.removeItem('chromebook_admin');
+  location.reload();
 }
 
 function showAdminPage(page) {
@@ -312,7 +321,8 @@ async function loadPublicDashboard() {
     };
     renderDashboardSummary(dashboard);
     cacheDashboardSnapshot(dashboard, state.dashboardTables);
-    loadDashboardTablesInBackground(loadToken, dashboard, availableDevices);
+    if (state.admin) loadDashboardTablesInBackground(loadToken, dashboard, availableDevices);
+    else state.dashboardTablesLoading = false;
   } catch (error) {
     state.dashboardTablesLoading = false;
     state.dashboardTablesError = error.message || 'โหลดข้อมูลไม่สำเร็จ';
@@ -380,8 +390,7 @@ function cacheDashboardSnapshot(dashboard, dashboardTables) {
   try {
     const snapshot = {
       saved_at: new Date().toISOString(),
-      dashboard,
-      dashboardTables,
+      dashboard: Object.fromEntries(['total_students','total_devices','available','borrowed','repairing','active_transactions','teacher_count'].map(key => [key, Number(dashboard[key]) || 0])),
     };
     localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(snapshot));
     state.dashboardCacheTime = snapshot.saved_at;
@@ -402,7 +411,7 @@ async function loadDashboardTablesInBackground(loadToken, dashboard, availableDe
       students: tables.students || [],
       teachers: tables.teachers || [],
       returned: tables.returned || [],
-      available: availableDevices || [],
+      available: deviceTracking.filter(row => row.device_status === 'ว่าง'),
       devices: deviceTracking,
     };
     state.dashboardTablesLoading = false;
@@ -624,8 +633,8 @@ function renderCharts(dashboard) {
   document.getElementById('legendBorrowed').textContent = borrowed;
   document.getElementById('legendRepair').textContent = repair;
 
-  const studentCount = state.dashboardTables.students.length;
-  const teacherCount = state.dashboardTables.teachers.length;
+  const teacherCount = dashboard.teacher_count ?? state.dashboardTables.teachers.length;
+  const studentCount = Math.max(0, (dashboard.active_transactions ?? state.dashboardTables.students.length + teacherCount) - teacherCount);
   const activeTotal = Math.max(studentCount + teacherCount, 1);
   document.getElementById('studentBar').style.width = `${(studentCount / activeTotal) * 100}%`;
   document.getElementById('teacherBar').style.width = `${(teacherCount / activeTotal) * 100}%`;
@@ -1922,9 +1931,11 @@ async function api(action, data = {}) {
   const response = await fetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, data }),
+    keepalive: action === 'logout',
+    body: JSON.stringify({ action, data: {...data, repair_token: state.admin?.repair_token} }),
   });
   const result = await response.json();
+  if (result.code === 'AUTH_REQUIRED' && state.admin) clearSession();
   if (!result.success) throw new Error(result.message || 'เกิดข้อผิดพลาด');
   return result.data;
 }
