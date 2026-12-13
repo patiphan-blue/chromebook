@@ -1,3 +1,26 @@
+.pc-dates{grid-column:1/-1;margin:12px 0 0;border-top:1px solid #e6e3e5}
+.pc-dates div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 12px;margin-top:10px}
+.pc-dates dt{font-size:14px;color:#60697a}
+.pc-dates dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.pc-dates div:first-child dd{font-family:monospace;font-size:14px}
+.pc-placeholder{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16%;padding:16px 22px;border-bottom:1px solid #eee}
+.pc-preview{grid-column:1/-1;padding:20px 0;display:grid;gap:16px}
+.pc-preview i:first-child{width:40%;height:34px}
+.pc-preview i:last-child{width:66%}
+.pc-skeleton,#portal[aria-busy=true] #pcTotals strong,#portal[aria-busy=true] #pcChart i{
+  display:block;height:14px;border-radius:5px;color:transparent;
+  background:linear-gradient(100deg,#edf0f3 30%,#fafafa 50%,#edf0f3 70%);background-size:240% 100%;
+  animation:pc-loading 1.5s ease-in-out infinite;
+}
+#portal[aria-busy=true] #pcTotals strong{width:64px;height:28px;margin-top:6px;opacity:.4}
+@keyframes pc-loading{from{background-position:100% 0}to{background-position:-100% 0}}
+@media(prefers-reduced-motion:reduce){#portal[aria-busy=true] *{animation:none!important}}
+#portal header img{flex-shrink:0}
+#portal .pc-icon{box-sizing:border-box}
+:where(#portal) button:not(.btn-primary){border:0;background:transparent;color:inherit}
+:where(#portal) input{border:0}
+#portal dialog input{border:1px solid #ddd}
+#portal .pc-bar,#pcTotals,#pcList{box-sizing:border-box}
 #portal{color:#202633;background:#f7f6f7;min-height:100dvh;font-size:15px;line-height:1.5;--edge:#e6e3e5;--red:#910f23}
 #portal *{letter-spacing:0}
 #portal .pc-icon{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}

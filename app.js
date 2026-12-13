@@ -47,8 +47,6 @@ document.addEventListener('DOMContentLoaded', () => {
     return;
   }
   renderAuthState();
-  hydrateDashboardFromCache();
-  loadPublicDashboard();
   showBorrowerRegister();
 });
 
@@ -211,7 +209,6 @@ function renderAuthState() {
 
   if (loggedIn) {
     document.getElementById('adminName').textContent = `เข้าสู่ระบบโดย ${state.admin.full_name || state.admin.username}`;
-    showAdminPage('assign');
   }
 }
 
@@ -325,7 +322,6 @@ async function onLogin(event) {
     state.admin = res;
     sessionStorage.setItem('chromebook_admin', JSON.stringify(res));
     document.getElementById('password').value = '';
-    loadPublicDashboard();
     closeLoginModal();
     renderAuthState();
     showBorrowerRegister();

@@ -113,6 +113,9 @@ function handleRequest(e) {
     if (!['ping','login','lookupLoan','publicInventory'].includes(action)) requireRepairAdmin(data);
     const serialized = ['login','assignDevice','bulkAssignDevices','validateBulkLoans','importStudentMaster','importBorrowHistory','importData','createBorrowRequest','updateBorrowRequestStatus'];
     const result = serialized.includes(action) ? withWriteLock_(routes[action]) : routes[action]();
+    if (['assignDevice','bulkAssignDevices','bulkReturn','importBulkLoans','importStudentMaster','importBorrowHistory','importData','deviceRepair'].includes(action)) {
+      CacheService.getScriptCache().remove('publicInventory_v2');
+    }
     if (action === 'dashboardSummary') delete result.available_devices;
     return jsonResponse({ success: true, data: result });
   } catch (err) {
@@ -230,18 +233,31 @@ function borrowerCode_(data) {
   return {name, code:code.match(/.{4}/g).join('-')};
 }
 
+function inventoryColumns_(sheetName, width, fields) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+  if (!sheet) return getRows(sheetName);
+  const [headers, ...rows] = sheet.getRange(1, 1, Math.max(1, sheet.getLastRow()), width).getValues();
+  const indices = fields.map(field => headers.indexOf(field));
+  if (indices.includes(-1)) return getRows(sheetName);
+  return rows.filter(row => row.some(value => value !== '')).map(row => {
+    const item = {};
+    fields.forEach((field,i) => { item[field] = row[indices[i]]; });
+    return item;
+  });
+}
+
 function publicInventory_() {
   const cache = CacheService.getScriptCache();
-  const cached = cache.get('publicInventory_v1');
+  const cached = cache.get('publicInventory_v2');
   if (cached) return JSON.parse(cached);
-  const grades = new Map(getRows(SHEETS.STUDENTS).map(s => [
+  const grades = new Map(inventoryColumns_(SHEETS.STUDENTS, 3, ['student_id','grade_level']).map(s => [
     String(s.student_id).trim(), getGradePrefix(s.grade_level)
   ]));
   const active = new Map();
-  for (const t of getRows(SHEETS.TRANSACTIONS)) {
+  for (const t of inventoryColumns_(SHEETS.TRANSACTIONS, 10, ['borrower_type','borrower_id','student_id','teacher_id','device_key','status'])) {
     if (isBorrowingStatus(t.status)) active.set(String(t.device_key).trim(), t);
   }
-  const rows = getRows(SHEETS.CHROMEBOOKS).map(d => {
+  const rows = inventoryColumns_(SHEETS.CHROMEBOOKS, 3, ['device_key','asset_no','device_status']).map(d => {
     const tx = active.get(String(d.device_key).trim());
     const grade = tx && getTransactionBorrowerType(tx) === 'teacher' ? 'ครู'
       : tx && grades.get(String(tx.student_id || tx.borrower_id).trim());
@@ -256,7 +272,7 @@ function publicInventory_() {
     };
   });
   const report = {rows, time:nowText()};
-  cache.put('publicInventory_v1', JSON.stringify(report), 30);
+  cache.put('publicInventory_v2', JSON.stringify(report), 120);
   return report;
 }
 

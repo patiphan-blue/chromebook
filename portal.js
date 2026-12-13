@@ -19,19 +19,38 @@ function initPortal() {
   const badge = s => '<span class="pc-badge '+s+'">'+labels[s]+'</span>';
   $('signIn').onclick = openLoginModal;
   $('registerLogout').onclick = logout;
+  let toolsInitialized = false;
   $('manageLoans').onclick = () => {
     document.body.classList.remove('show-register');
+    if (!toolsInitialized) {
+      toolsInitialized = true;
+      showAdminPage('assign');
+      hydrateDashboardFromCache();
+    }
+    loadPublicDashboard();
     window.scrollTo(0,0);
   };
   $('myLoans').onclick = () => $('personalDialog').showModal();
   $('loginModal').onclose = () => $('password').value = '';
   document.querySelectorAll('#portal [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
+  function loanDetails(row) {
+    if (!state.admin || !row.key) return '';
+    const fields = [
+      ['ซีเรียลนัมเบอร์ / รหัสเครื่อง',row.key],
+      ['เลขทรัพย์สินเต็ม',row.asset],
+      [row.active ? 'วันที่ยืม' : 'วันที่ยืมล่าสุด',row.start || '–'],
+      ['วันที่คืน',row.active ? 'ยังไม่คืน' : row.end || '–']
+    ];
+    if (row.active && row.end) fields.push(['คืนครั้งก่อน',row.end]);
+    return '<dl class="pc-dates">'+fields.map(([label,value]) =>
+      '<div><dt>'+label+'</dt><dd>'+escapeHtml(String(value))+'</dd></div>').join('')+'</dl>';
+  }
   function detail(row, message) {
     $('pcDetail').innerHTML = '<div class="pc-bar">'+icon('monitor')+'<h2>รายละเอียดเครื่อง</h2></div>' +
       (row ? '<div class="pc-number"><div><small>เลขทรัพย์สิน</small><strong>'+escapeHtml(row.no || 'ไม่ระบุ')+'</strong></div>'+badge(row.status)+'</div>' +
       '<div class="pc-bar pc-info"><small>ระดับชั้นผู้ยืม</small><b>'+escapeHtml(row.room || row.grade || '–')+'</b></div>' +
-      (row.name ? '<div class="pc-holder"><small>ผู้ยืมปัจจุบัน</small><b>'+escapeHtml(row.name)+'</b>'+(row.id ? ' · '+escapeHtml(String(row.id)) : '')+'</div>' : '')
+      (row.name ? '<div class="pc-holder"><small>ผู้ยืมปัจจุบัน</small><b>'+escapeHtml(row.name)+'</b>'+(row.id ? ' · '+escapeHtml(String(row.id)) : '')+'</div>' : '') + loanDetails(row)
       : '<p class="pc-empty">'+escapeHtml(message || 'ไม่พบเครื่องตามเงื่อนไข')+'</p>');
   }
   function render() {
@@ -58,6 +77,13 @@ function initPortal() {
     $('pcPrev').disabled = !page;
     $('pcNext').disabled = start+size >= filtered.length;
     detail(selected, loaded ? '' : $('pcTime').textContent);
+    const waiting = !loaded && $('pcRefresh').disabled;
+    $('portal').setAttribute('aria-busy', String(waiting));
+    if (waiting) {
+      const line = '<i class="pc-skeleton"></i>';
+      $('pcList').querySelector('.pc-empty').outerHTML = ('<div class="pc-placeholder">'+line.repeat(3)+'</div>').repeat(size);
+      $('pcDetail').querySelector('.pc-empty').outerHTML = '<div class="pc-preview">'+line.repeat(3)+'</div>';
+    }
   }
   function resetPage() { serial++; page=0; selected=null; render(); }
   function reveal() {
@@ -110,13 +136,30 @@ function initPortal() {
   };
   async function load() {
     const version = ++generation;
+    const admin = !!state.admin;
     $('pcRefresh').disabled = true;
     $('pcTime').textContent = 'กำลังโหลดข้อมูล...';
+    if (!admin && !loaded) {
+      try {
+        const previous = JSON.parse(localStorage.getItem('pc-public-v1'));
+        if (previous && Date.now()-previous.saved < 600000 && Array.isArray(previous.rows)) {
+          rows = previous.rows;
+          loaded = true;
+          render();
+          $('pcTime').textContent = 'ข้อมูลเดิม · กำลังอัปเดต';
+        }
+      } catch { /* Storage is optional. */ }
+    }
     if (!loaded) render();
     try {
       const report = state.admin ? await privateInventory() : await api('publicInventory');
       if (version !== generation) return;
       rows = report.rows.sort((a,b)=>Number(a.no||Infinity)-Number(b.no||Infinity));
+      if (!admin) {
+        try {
+          localStorage.setItem('pc-public-v1',JSON.stringify({saved:Date.now(),rows:rows.map(({no,grade,status})=>({no,grade,status}))}));
+        } catch { /* Storage is optional. */ }
+      }
       loaded = true;
       $('pcTime').textContent = 'อัปเดต '+report.time.slice(-8,-3)+' น.';
     } catch (error) {
@@ -132,10 +175,22 @@ function initPortal() {
   $('pcRefresh').onclick = load;
   async function privateInventory() {
     const tables = await fetchRegisterTables();
+    const lastReturn = new Map();
+    // The server sends returns newest transaction first.
+    for (const t of tables.returned || []) {
+      const key = String(t.device_key).trim();
+      if (!lastReturn.has(key) || String(t.return_date) > String(lastReturn.get(key).return_date)) lastReturn.set(key,t);
+    }
+    const current = new Map([...(tables.students || []), ...(tables.teachers || [])].map(t=>[String(t.device_key).trim(),t]));
     const rows = tables.devices.map(d => {
       const asset = String(d.asset_no || '');
       const room = String(d.grade_level || '');
+      const key = String(d.device_key || '').trim();
+      const loan = current.get(key), previous = lastReturn.get(key);
       return {
+        asset, active: !!loan || !!d.borrow_date,
+        start: loan ? loan.borrow_date : d.borrow_date || previous?.borrow_date,
+        end: previous?.return_date,
         no: asset.match(/(\d+)-?\/\d{4}$/)?.[1] || asset,
         grade:room.split('/')[0], room, key:d.device_key, name:d.full_name, id:d.borrower_id,
         status:({ถูกยืม:'loan',กำลังยืม:'loan',ว่าง:'free',ส่งซ่อม:'repair'})[d.device_status] || 'unknown'
