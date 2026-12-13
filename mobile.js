@@ -33,7 +33,11 @@ function updatePhoneNav() {
   const sections = shortcuts.map(button => document.getElementById(button.dataset.scrollTarget));
   const current = sections.filter(section => section.offsetHeight && section.getBoundingClientRect().top <= innerHeight * .32)
     .sort((a,b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0] || sections[0];
-  shortcuts.forEach(button => button.setAttribute('aria-current', button.dataset.scrollTarget === current.id ? 'location' : 'false'));
+  const history = !!document.querySelector('[data-table="history"].active');
+  shortcuts.forEach(button => {
+    const active = button.dataset.scrollTarget === current.id && (current.id !== 'tableSection' || button.hasAttribute('data-history') === history);
+    button.setAttribute('aria-current', active ? 'location' : 'false');
+  });
 }
 window.addEventListener('scroll', updatePhoneNav, { passive:true });
 updatePhoneNav();

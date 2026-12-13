@@ -40,6 +40,12 @@ document.addEventListener('DOMContentLoaded', () => {
   bindEvents();
   bindMobileTopbar();
   setTodayDefaults();
+  localStorage.removeItem(DASHBOARD_CACHE_KEY);
+  if (!state.admin?.repair_token) {
+    state.admin = null;
+    openLoginModal();
+    return;
+  }
   renderAuthState();
   hydrateDashboardFromCache();
   loadPublicDashboard();
@@ -59,8 +65,11 @@ function bindEvents() {
         openLoginModal();
         return;
       }
-      if (button.dataset.scrollTarget === 'publicRequestSection') {
-        setBorrowRequestOpen(true);
+      if (button.hasAttribute('data-history')) {
+        state.dashboardClassFilter = '';
+        document.getElementById('dashboardClassFilter').value = '';
+        document.querySelector('[data-table="history"]').click();
+        document.getElementById('dashboardSearchInput').focus({preventScroll:true});
       }
       document.body.classList.remove('mobile-header-hidden');
       document.getElementById(button.dataset.scrollTarget).scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -94,21 +103,13 @@ function bindEvents() {
   document.querySelectorAll('.table-tab').forEach((button) => {
     button.addEventListener('click', () => {
       state.activeDashboardTable = button.dataset.table;
+      updatePhoneNav();
       state.dashboardPage = 1;
       document.querySelectorAll('.table-tab').forEach((tab) => tab.classList.toggle('active', tab === button));
       renderActiveDashboardTable();
     });
   });
   document.getElementById('openLoginBtn').addEventListener('click', openLoginModal);
-  document.getElementById('closeLoginBtn').addEventListener('click', closeLoginModal);
-  document.getElementById('loginModal').addEventListener('click', (event) => {
-    if (event.target.id === 'loginModal') closeLoginModal();
-  });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !document.getElementById('loginModal').classList.contains('hidden')) {
-      closeLoginModal();
-    }
-  });
   document.getElementById('loginForm').addEventListener('submit', onLogin);
   document.getElementById('logoutBtn').addEventListener('click', logout);
   document.getElementById('assignBorrowerType').addEventListener('change', updateAssignBorrowerFields);
@@ -135,11 +136,6 @@ function bindEvents() {
   document.getElementById('importBulkLoansBtn').addEventListener('click', onImportBulkLoans);
   document.getElementById('importStudentsBtn').addEventListener('click', onImportStudents);
   document.getElementById('importBorrowBtn').addEventListener('click', onImportBorrowHistory);
-  document.getElementById('toggleBorrowRequestBtn').addEventListener('click', () => {
-    const form = document.getElementById('borrowRequestForm');
-    setBorrowRequestOpen(form.classList.contains('hidden'));
-  });
-  document.getElementById('borrowRequestForm').addEventListener('submit', onCreateBorrowRequest);
   document.getElementById('loadBorrowRequestsBtn').addEventListener('click', loadBorrowRequests);
   document.getElementById('borrowRequestStatusFilter').addEventListener('change', loadBorrowRequests);
   document.getElementById('borrowRequestSearch').addEventListener('input', debounce(loadBorrowRequests, 350));
@@ -191,21 +187,6 @@ function bindMobileTopbar() {
   updateTopbar();
 }
 
-function setBorrowRequestOpen(isOpen) {
-  const form = document.getElementById('borrowRequestForm');
-  const button = document.getElementById('toggleBorrowRequestBtn');
-  if (!form || !button) return;
-  form.classList.toggle('hidden', !isOpen);
-  form.setAttribute('aria-hidden', String(!isOpen));
-  button.setAttribute('aria-expanded', String(isOpen));
-  button.textContent = isOpen ? 'ซ่อนแบบฟอร์ม' : 'เริ่มกรอกคำขอ';
-  if (isOpen) {
-    window.setTimeout(() => {
-      const firstInput = document.getElementById('requestCitizenId');
-      if (firstInput) firstInput.focus({ preventScroll: true });
-    }, 180);
-  }
-}
 
 function setTodayDefaults() {
   const today = new Date().toISOString().slice(0, 10);
@@ -217,6 +198,7 @@ function setTodayDefaults() {
 function renderAuthState() {
   renderActiveDashboardTable();
   const loggedIn = Boolean(state.admin);
+  document.body.classList.toggle('locked', !loggedIn);
   document.getElementById('adminPanel').classList.toggle('hidden', !loggedIn);
   document.getElementById('tableSection').classList.toggle('hidden', !loggedIn);
   document.getElementById('openLoginBtn').classList.toggle('hidden', loggedIn);
@@ -227,8 +209,6 @@ function renderAuthState() {
   if (loggedIn) {
     document.getElementById('adminName').textContent = `เข้าสู่ระบบโดย ${state.admin.full_name || state.admin.username}`;
     showAdminPage('assign');
-    loadClasses();
-    loadAvailableDeviceOptions();
   }
 }
 
@@ -258,7 +238,7 @@ async function onLogin(event) {
     loadPublicDashboard();
     closeLoginModal();
     renderAuthState();
-    document.getElementById('adminPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.scrollTo(0, 0);
     toast('เข้าสู่ระบบสำเร็จ');
   } catch (error) {
     toast(error.message, true);
@@ -275,6 +255,7 @@ function logout() {
 function clearSession() {
   state.admin = null;
   sessionStorage.removeItem('chromebook_admin');
+  sessionStorage.removeItem(DASHBOARD_CACHE_KEY);
   location.reload();
 }
 
@@ -382,11 +363,11 @@ function hydrateDashboardFromCache() {
 
 function readDashboardCache() {
   try {
-    const raw = localStorage.getItem(DASHBOARD_CACHE_KEY);
+    const raw = sessionStorage.getItem(DASHBOARD_CACHE_KEY);
     if (!raw) return null;
     return JSON.parse(raw);
   } catch (error) {
-    localStorage.removeItem(DASHBOARD_CACHE_KEY);
+    sessionStorage.removeItem(DASHBOARD_CACHE_KEY);
     return null;
   }
 }
@@ -397,7 +378,7 @@ function cacheDashboardSnapshot(dashboard, dashboardTables) {
       saved_at: new Date().toISOString(),
       dashboard: Object.fromEntries(['total_students','total_devices','available','borrowed','repairing','repair_loans','active_transactions','teacher_count'].map(key => [key, Number(dashboard[key]) || 0])),
     };
-    localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(snapshot));
+    sessionStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(snapshot));
     state.dashboardCacheTime = snapshot.saved_at;
   } catch (error) {
     // Cache is only a speed boost; full functionality still works without it.
@@ -423,7 +404,12 @@ async function loadDashboardTablesInBackground(loadToken, dashboard, availableDe
       : Array.isArray(dashboard.device_tracking) ? dashboard.device_tracking
       : buildDeviceTrackingFallback(availableDevices, tables);
 
+    const assets = new Map(deviceTracking.map(d => [String(d.device_key), d.asset_no]));
+    const records = [...(tables.students || []), ...(tables.teachers || []), ...(tables.returned || [])];
+    records.forEach(row => { row.asset_no = assets.get(String(row.device_key)) || ''; });
+    const order = new Map((tables.history_order || []).map((id, index) => [id, index]));
     state.dashboardTables = {
+      history: records.sort((a, b) => (order.get(a.transaction_id) ?? Infinity) - (order.get(b.transaction_id) ?? Infinity)),
       students: tables.students || [],
       teachers: tables.teachers || [],
       returned: tables.returned || [],
@@ -508,7 +494,7 @@ function renderActiveDashboardTable() {
     classFilter.classList.toggle('hidden', type === 'teachers' || type === 'available' || type === 'devices');
   }
   const colspan = type === 'available' ? 3 : 7;
-  const tableNeedsSlowData = type === 'students' || type === 'teachers' || type === 'returned' || (type === 'devices' && !state.dashboardTables.devices.length);
+  const tableNeedsSlowData = true;
   if (state.dashboardTablesLoading && tableNeedsSlowData && !rows.length) {
     meta.textContent = 'โหลดสรุปแล้ว กำลังโหลดตารางติดตาม...';
     if (pageInfo) pageInfo.textContent = '0-0 จาก 0';
@@ -572,7 +558,7 @@ function renderActiveDashboardTable() {
         <td data-label="วันยืม">${escapeHtml(row.borrow_date || '-')}</td>
         <td data-label="วันคืน">${escapeHtml(row.return_date || '-')}</td>
         <td data-label="สถานะ">${statusBadge(row.status)}</td>
-        <td data-label="เลขเครื่อง">${escapeHtml(row.device_key || '-')}${type === 'returned' && state.admin ? `<button type="button" class="btn-secondary edit-return-accessories" data-transaction="${escapeAttr(row.transaction_id)}">แก้ผลตรวจอุปกรณ์</button>` : ''}</td>
+        <td data-label="เลขเครื่อง">${escapeHtml(row.device_key || '-')}${row.asset_no ? '<br>' + escapeHtml(row.asset_no) : ''}${type === 'returned' && state.admin ? `<button type="button" class="btn-secondary edit-return-accessories" data-transaction="${escapeAttr(row.transaction_id)}">แก้ผลตรวจอุปกรณ์</button>` : ''}</td>
       </tr>
     `);
   });
@@ -624,7 +610,7 @@ function filterDashboardRows(rows, type) {
       ? [row.device_key, row.asset_no, 'ว่าง']
       : type === 'devices'
         ? [row.asset_no, row.device_key, row.device_status, row.borrower_id, row.full_name, row.grade_level]
-        : [row.borrower_id, row.full_name, row.grade_level, row.device_key, row.status];
+        : [row.borrower_id, row.full_name, row.grade_level, row.device_key, row.asset_no, row.status];
     return normalizeSearch(haystack.join(' ')).includes(q);
   });
 }
@@ -1027,35 +1013,6 @@ async function onBulkReturn() {
   }
 }
 
-async function onCreateBorrowRequest(event) {
-  event.preventDefault();
-  const button = event.submitter || document.querySelector('#borrowRequestForm button[type="submit"]');
-  setButtonBusy(button, true, 'กำลังบันทึกคำขอ...');
-  try {
-    const res = await api('createBorrowRequest', {
-      citizen_id: document.getElementById('requestCitizenId').value,
-      student_id: document.getElementById('requestStudentId').value,
-      full_name: document.getElementById('requestFullName').value,
-      parent_name: document.getElementById('requestParentName').value,
-      grade_level: document.getElementById('requestGradeLevel').value,
-      phone: document.getElementById('requestPhone').value,
-      house_no: document.getElementById('requestHouseNo').value,
-      village_no: document.getElementById('requestVillageNo').value,
-      subdistrict: document.getElementById('requestSubdistrict').value,
-      district: document.getElementById('requestDistrict').value,
-      province: document.getElementById('requestProvince').value,
-      note: document.getElementById('requestNote').value,
-    });
-    toast(res.message || 'บันทึกคำขอสำเร็จ');
-    event.target.reset();
-    setBorrowRequestOpen(false);
-    document.getElementById('publicRequestSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } catch (error) {
-    toast(error.message, true);
-  } finally {
-    setButtonBusy(button, false);
-  }
-}
 
 async function loadBorrowRequests() {
   const tbody = document.getElementById('borrowRequestTable');
@@ -2045,7 +2002,7 @@ document.getElementById('receiveAccessoryForm').addEventListener('submit', async
     const result = await api('receiveAccessories', { transaction_id: row.transaction_id, inspection_id: row.inspection_id, items: form.getAll('items'), note: form.get('note'), repair_token: state.admin && state.admin.repair_token });
     dialog.close();
     toast(result.message);
-    localStorage.removeItem(DASHBOARD_CACHE_KEY);
+    sessionStorage.removeItem(DASHBOARD_CACHE_KEY);
     await loadAccessoryDebts();
     await loadPublicDashboard();
   } catch (error) { status.textContent = error.message; }
@@ -2087,7 +2044,7 @@ document.getElementById('editAccessoryForm').addEventListener('submit', async (e
     const result = await api('updateReturnedAccessories', { ...Object.fromEntries(new FormData(event.target)), transaction_id: dialog.dataset.transaction, repair_token: state.admin && state.admin.repair_token });
     dialog.close();
     toast(result.message);
-    localStorage.removeItem(DASHBOARD_CACHE_KEY);
+    sessionStorage.removeItem(DASHBOARD_CACHE_KEY);
     await loadPublicDashboard();
   } catch (error) { document.getElementById('editAccessoryStatus').textContent = error.message; }
   finally { setButtonBusy(save, false); }
@@ -2145,7 +2102,7 @@ document.getElementById('repairForm').addEventListener('submit', async (event) =
       repair_token: state.admin && state.admin.repair_token,
     });
     dialog.close();
-    localStorage.removeItem(DASHBOARD_CACHE_KEY);
+    sessionStorage.removeItem(DASHBOARD_CACHE_KEY);
     toast('บันทึกสถานะซ่อมเรียบร้อย');
     await loadPublicDashboard();
     if (state.admin) await loadAvailableDeviceOptions();

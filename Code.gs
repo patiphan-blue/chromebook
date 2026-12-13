@@ -99,7 +99,6 @@ function handleRequest(e) {
       listAvailableDevices: () => listAvailableDevices(),
       listAvailableDeviceReport: () => listAvailableDeviceReport(),
       listDeviceTrackingReport: () => listDeviceTrackingReport(),
-      createBorrowRequest: () => createBorrowRequest(data),
       listBorrowRequests: () => listBorrowRequests(data),
       updateBorrowRequestStatus: () => updateBorrowRequestStatus(data),
     };
@@ -108,7 +107,7 @@ function handleRequest(e) {
       return jsonResponse({ success: false, message: 'Invalid action: ' + action });
     }
 
-    if (!['ping','login','dashboardSummary','createBorrowRequest'].includes(action)) requireRepairAdmin(data);
+    if (!['ping','login'].includes(action)) requireRepairAdmin(data);
     const serialized = ['login','assignDevice','bulkAssignDevices','validateBulkLoans','importStudentMaster','importBorrowHistory','importData','createBorrowRequest','updateBorrowRequestStatus'];
     const result = serialized.includes(action) ? withWriteLock_(routes[action]) : routes[action]();
     if (action === 'dashboardSummary') delete result.available_devices;
@@ -477,6 +476,7 @@ function getDashboardTables() {
 
   return {
     ...inventoryReport_(transactions, students, teachers),
+    history_order: rows.filter(row => isBorrowingStatus(row.status) || row.status === STATUS.RETURNED).map(row => row.transaction_id),
     students: rows.filter((row) => row.borrower_type === 'student' && isBorrowingStatus(row.status)),
     teachers: rows.filter((row) => row.borrower_type === 'teacher' && isBorrowingStatus(row.status)),
     returned: rows.filter((row) => row.status === STATUS.RETURNED),

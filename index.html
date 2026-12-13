@@ -15,7 +15,13 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="style.css?v=20260824-fast-dashboard">
 </head>
-<body class="text-stone-950">
+<body class="text-stone-950 locked">
+  <style>
+    body.locked .school-canvas, body.locked #phoneNav, body.locked .skip-link {display:none!important}
+    body.locked #loginModal {display:flex; background:#f5f6f8; overflow:auto; align-items:safe center}
+    #loginModal section {border-top:4px solid #b91c1c; border-radius:8px}
+    #toast {z-index:10000}
+  </style>
   <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหาหลัก</a>
   <div class="min-h-screen school-canvas">
     <aside class="sidebar-shell fixed inset-y-4 left-4 z-40 hidden w-72 flex-col p-4 lg:flex">
@@ -28,7 +34,7 @@
       </div>
       <nav class="space-y-2">
         <button class="side-link active" data-scroll-target="dashboardSection">แดชบอร์ด</button>
-        <button class="side-link" data-scroll-target="publicRequestSection">ขอยืมเครื่อง</button>
+        <button class="side-link" data-scroll-target="tableSection" data-history>ประวัติยืมคืน</button>
         <button class="side-link" data-scroll-target="tableSection">ตารางติดตาม</button>
         <button class="side-link" data-scroll-target="adminPanel">เครื่องมือแอดมิน</button>
       </nav>
@@ -65,81 +71,12 @@
           <p>ติดตามสถานะเครื่องของโรงเรียนปายวิทยาคาร แยกนักเรียน ครู เครื่องว่าง และรายการคืนแล้วในหน้าเดียว</p>
         </div>
         <div class="hero-actions">
-          <button class="btn-primary" type="button" data-scroll-target="publicRequestSection">กรอกคำขอยืม</button>
+          <button class="btn-primary" type="button" data-scroll-target="tableSection" data-history>ค้นประวัติยืมคืน</button>
           <button class="btn-secondary" type="button" data-scroll-target="tableSection">ดูตารางติดตาม</button>
           <button class="btn-ghost" type="button" data-scroll-target="adminPanel">เครื่องมือแอดมิน</button>
         </div>
       </section>
 
-      <section id="publicRequestSection" class="dashboard-panel mb-6 public-request-panel">
-        <div class="request-teaser">
-          <div>
-            <p class="text-sm font-semibold theme-accent">Borrow Request</p>
-            <h2 class="text-xl font-bold">แบบฟอร์มขอยืม Chromebook</h2>
-            <p class="mt-1 text-sm text-stone-600">สำหรับนักเรียนหรือผู้มาติดต่อกรอกคำขอ แอดมินจะตรวจสอบข้อมูลและจัดเครื่องให้ภายหลัง</p>
-          </div>
-          <div class="request-teaser-actions">
-            <span class="badge badge-orange">ส่งคำขอแล้วรอตรวจสอบ</span>
-            <button id="toggleBorrowRequestBtn" class="btn-primary" type="button" aria-expanded="false">เริ่มกรอกคำขอ</button>
-          </div>
-        </div>
-        <form id="borrowRequestForm" class="request-form hidden" aria-hidden="true">
-          <div class="request-grid">
-            <label>
-              <span class="text-sm font-medium">เลขบัตรประชาชน</span>
-              <input id="requestCitizenId" class="input mt-1" inputmode="numeric">
-            </label>
-            <label>
-              <span class="text-sm font-medium">เลขนักเรียน</span>
-              <input id="requestStudentId" class="input mt-1" required>
-            </label>
-            <label class="md:col-span-2">
-              <span class="text-sm font-medium">ชื่อนักเรียน</span>
-              <input id="requestFullName" class="input mt-1" required>
-            </label>
-            <label class="md:col-span-2">
-              <span class="text-sm font-medium">ชื่อผู้ปกครอง</span>
-              <input id="requestParentName" class="input mt-1" placeholder="ชื่อ-สกุล ผู้ปกครอง">
-            </label>
-            <label>
-              <span class="text-sm font-medium">ชั้นห้อง</span>
-              <input id="requestGradeLevel" class="input mt-1" placeholder="เช่น ม.2/7">
-            </label>
-            <label>
-              <span class="text-sm font-medium">เบอร์โทร</span>
-              <input id="requestPhone" class="input mt-1" inputmode="tel">
-            </label>
-            <label>
-              <span class="text-sm font-medium">บ้านเลขที่</span>
-              <input id="requestHouseNo" class="input mt-1">
-            </label>
-            <label>
-              <span class="text-sm font-medium">หมู่</span>
-              <input id="requestVillageNo" class="input mt-1">
-            </label>
-            <label>
-              <span class="text-sm font-medium">ตำบล</span>
-              <input id="requestSubdistrict" class="input mt-1">
-            </label>
-            <label>
-              <span class="text-sm font-medium">อำเภอ</span>
-              <input id="requestDistrict" class="input mt-1">
-            </label>
-            <label>
-              <span class="text-sm font-medium">จังหวัด</span>
-              <input id="requestProvince" class="input mt-1">
-            </label>
-            <label class="md:col-span-2">
-              <span class="text-sm font-medium">หมายเหตุ</span>
-              <input id="requestNote" class="input mt-1" placeholder="เช่น เอกสารครบ / รอผู้ปกครอง">
-            </label>
-          </div>
-          <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p class="text-sm text-stone-600">ข้อมูลจะถูกบันทึกเป็นรายการ “รอตรวจสอบ” ให้แอดมินดำเนินการต่อ</p>
-            <button class="btn-primary" type="submit">ส่งคำขอยืม</button>
-          </div>
-        </form>
-      </section>
 
       <section id="dashboardSection" class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <article class="metric-card">
@@ -208,6 +145,7 @@
               <button class="table-tab" data-table="returned">คืนแล้ว</button>
               <button class="table-tab" data-table="available">เครื่องว่าง</button>
               <button class="table-tab" data-table="devices">ค้นหาเครื่อง</button>
+              <button class="table-tab" data-table="history">ประวัติยืมคืน</button>
             </div>
           </div>
         </div>
@@ -627,10 +565,9 @@
     <section class="modal-card w-full max-w-md bg-white p-6">
       <div class="mb-5 flex items-start justify-between gap-3">
         <div>
-          <p class="text-sm font-semibold theme-accent">Admin Login</p>
-          <h2 id="loginTitle" class="text-2xl font-bold">เข้าสู่ระบบแอดมิน</h2>
+          <p class="text-sm font-semibold theme-accent">โรงเรียนปายวิทยาคาร</p>
+          <h2 id="loginTitle" class="text-2xl font-bold">ระบบยืมคืน Chromebook</h2>
         </div>
-        <button id="closeLoginBtn" class="modal-close" type="button" aria-label="ปิดหน้าต่างเข้าสู่ระบบ">&times;</button>
       </div>
       <form id="loginForm" class="space-y-4">
         <label class="block">
@@ -689,7 +626,7 @@
   </dialog>
   <nav id="phoneNav" aria-label="เมนูหลัก">
     <button data-scroll-target="dashboardSection">ภาพรวม</button>
-    <button data-scroll-target="publicRequestSection">ขอยืม</button>
+    <button data-scroll-target="tableSection" data-history>ประวัติ</button>
     <button data-scroll-target="tableSection">ติดตาม</button>
     <button data-scroll-target="adminPanel">จัดการ</button>
     <button id="installApp">ติดตั้ง</button>
@@ -700,8 +637,8 @@
     <p>Android เปิดใน Chrome กดเมนู ⋮ แล้วเลือก “เพิ่มลงในหน้าจอหลัก” หรือ “ติดตั้งแอป”</p>
     <form method="dialog"><button class="btn-primary">ปิด</button></form>
   </dialog>
-  <script src="./mobile.js"></script>
-  <script src="app.js?v=phase2-20261213"></script>
+  <script src="./mobile.js?v=private"></script>
+  <script src="app.js?v=private-20261213"></script>
   <script src="term-audit.js?v=20261110-teacher-audit"></script>
 </body>
 </html>
