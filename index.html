@@ -20,6 +20,16 @@
     body.locked .school-canvas, body.locked #phoneNav, body.locked .skip-link {display:none!important}
     body.locked #loginModal {display:flex; background:#f5f6f8; overflow:auto; align-items:safe center}
     #loginModal section {border-top:4px solid #b91c1c; border-radius:8px}
+    #lookupResult {overflow-wrap:anywhere;white-space:pre-line;overflow:auto;max-height:42dvh}
+    #lookupResult:not(:empty) {margin-top:20px;border-top:1px solid #ddd;padding-top:18px}
+    #lookupResult:not(:empty)::before {content:"ผลการค้นหา";display:block;font-weight:700;color:#991b1b;margin-bottom:14px}
+    #lookupResult strong {display:block;font-size:1.35rem;margin-bottom:12px}
+    #lookupResult b {display:inline-block;padding:4px 12px;border-radius:20px;background:#e0f2fe;color:#075985}
+    @media(min-width:880px) {
+      #loginModal section:has(#lookupResult:not(:empty)) {display:grid;max-width:56rem;grid-template-columns:minmax(0,1fr) 25rem;column-gap:28px;align-content:center}
+      #loginModal section > :not(#lookupResult) {grid-column:2}
+      #loginModal #lookupResult:not(:empty) {grid-column:1;grid-row:1/4;margin:0;padding:0 24px 0 0;border:0;border-right:1px solid #ddd;max-height:min(62dvh,480px)}
+    }
     #toast {z-index:10000}
   </style>
   <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหาหลัก</a>
@@ -590,7 +600,7 @@
         <input type="password" name="code" class="input" placeholder="รหัสส่วนตัวจากผู้ดูแล" aria-label="รหัสส่วนตัว" disabled style="display:none">
         <button type="submit" class="btn-primary w-full">ค้นหา</button>
       </form>
-      <div id="lookupResult" role="status" style="max-height:38dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-line"></div>
+      <div id="lookupResult" role="status"></div>
       <details id="adminLogin" class="mt-5 border-t pt-4">
       <summary class="cursor-pointer font-semibold">เข้าสู่ระบบผู้ดูแล</summary>
       <form id="loginForm" class="space-y-4 mt-5 border-t pt-4">
@@ -663,7 +673,7 @@
     <form method="dialog"><button class="btn-primary">ปิด</button></form>
   </dialog>
   <script src="./mobile.js?v=private"></script>
-  <script src="app.js?v=lookup-20261213"></script>
+  <script src="app.js?v=lookup-left-20261213"></script>
   <script src="term-audit.js?v=20261110-teacher-audit"></script>
 </body>
 </html>

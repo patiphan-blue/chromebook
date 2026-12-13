@@ -252,7 +252,13 @@ function bindLoanLookup() {
     try {
       const result = await api('lookupLoan',{query:query.value, personal:personal.checked, code:code.value});
       if (token !== request) return;
-      if (result.status) output.textContent = 'สถานะเครื่อง: ' + result.status;
+      if (result.status) {
+        const title = document.createElement('strong');
+        title.textContent = 'เครื่อง ' + query.value.trim();
+        const badge = document.createElement('b');
+        badge.textContent = result.status;
+        output.append(title, 'สถานะเครื่อง: ', badge);
+      }
       else if (!result.rows.length) output.textContent = 'ไม่พบประวัติยืมคืน';
       else for (const row of result.rows) {
         const p = document.createElement('p');
