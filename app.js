@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
   localStorage.removeItem(DASHBOARD_CACHE_KEY);
   if (!state.admin?.repair_token) {
     state.admin = null;
-    openLoginModal();
+    initPortal();
     return;
   }
   renderAuthState();
@@ -214,15 +214,14 @@ function renderAuthState() {
 }
 
 function openLoginModal() {
-  document.getElementById('loginModal').classList.remove('hidden');
-  document.getElementById('loginModal').classList.add('flex');
-  document.getElementById('lookupForm').elements.query.focus();
+  document.getElementById('loginError').textContent = '';
+  document.getElementById('loginModal').showModal();
 }
 
 function bindLoanLookup() {
   const el = id => document.getElementById(id);
-  const form = el('lookupForm');
-  const {query, personal, code} = form.elements;
+  const form = el('privateForm');
+  const {query, code} = form.elements;
   const output = el('lookupResult');
   let timer, request = 0;
   function clear() {
@@ -232,14 +231,7 @@ function bindLoanLookup() {
     clearTimeout(timer);
   }
   query.oninput = clear;
-  personal.onchange = () => {
-    clear();
-    code.disabled = !personal.checked;
-    code.required = personal.checked;
-    code.style.display = personal.checked ? 'block' : 'none';
-    query.placeholder = personal.checked ? 'ชื่อ รหัสนักเรียน หรือรหัสครู' : 'เช่น 2240';
-  };
-  el('adminLogin').ontoggle = clear;
+  el('personalDialog').onclose = () => { clear(); form.reset(); };
   window.addEventListener('pagehide', clear);
   form.onsubmit = async event => {
     event.preventDefault();
@@ -250,7 +242,7 @@ function bindLoanLookup() {
     output.replaceChildren();
     setButtonBusy(button,true,'กำลังค้นหา...');
     try {
-      const result = await api('lookupLoan',{query:query.value, personal:personal.checked, code:code.value});
+      const result = await api('lookupLoan',{query:query.value, personal:true, code:code.value});
       if (token !== request) return;
       if (result.status) {
         const title = document.createElement('strong');
@@ -270,7 +262,7 @@ function bindLoanLookup() {
         output.append(p);
       }
       output.scrollTop = 0;
-      if (personal.checked) timer = setTimeout(() => { clear(); query.value = ''; }, 120000);
+      timer = setTimeout(() => { clear(); query.value = ''; }, 120000);
     } catch (error) {
       if (token === request) output.textContent = error.message;
     } finally {
@@ -316,8 +308,7 @@ function bindLoanLookup() {
 }
 
 function closeLoginModal() {
-  document.getElementById('loginModal').classList.add('hidden');
-  document.getElementById('loginModal').classList.remove('flex');
+  document.getElementById('loginModal').close();
 }
 
 async function onLogin(event) {
@@ -338,6 +329,7 @@ async function onLogin(event) {
     window.scrollTo(0, 0);
     toast('เข้าสู่ระบบสำเร็จ');
   } catch (error) {
+    document.getElementById('loginError').textContent = error.message;
     toast(error.message, true);
   } finally {
     setButtonBusy(button, false);

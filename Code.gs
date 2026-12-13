@@ -77,6 +77,7 @@ function handleRequest(e) {
       logout: () => CacheService.getScriptCache().remove('repair_auth:' + data.repair_token),
       login: () => login(data),
       lookupLoan: () => lookupLoan_(data),
+      publicInventory: () => publicInventory_(),
       borrowerCode: () => withWriteLock_(() => borrowerCode_(data)),
       dashboardSummary: () => getDashboardSummary(),
       dashboard: () => getDashboard(),
@@ -109,7 +110,7 @@ function handleRequest(e) {
       return jsonResponse({ success: false, message: 'Invalid action: ' + action });
     }
 
-    if (!['ping','login','lookupLoan'].includes(action)) requireRepairAdmin(data);
+    if (!['ping','login','lookupLoan','publicInventory'].includes(action)) requireRepairAdmin(data);
     const serialized = ['login','assignDevice','bulkAssignDevices','validateBulkLoans','importStudentMaster','importBorrowHistory','importData','createBorrowRequest','updateBorrowRequestStatus'];
     const result = serialized.includes(action) ? withWriteLock_(routes[action]) : routes[action]();
     if (action === 'dashboardSummary') delete result.available_devices;
@@ -229,6 +230,36 @@ function borrowerCode_(data) {
   return {name, code:code.match(/.{4}/g).join('-')};
 }
 
+function publicInventory_() {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('publicInventory_v1');
+  if (cached) return JSON.parse(cached);
+  const grades = new Map(getRows(SHEETS.STUDENTS).map(s => [
+    String(s.student_id).trim(), getGradePrefix(s.grade_level)
+  ]));
+  const active = new Map();
+  for (const t of getRows(SHEETS.TRANSACTIONS)) {
+    if (isBorrowingStatus(t.status)) active.set(String(t.device_key).trim(), t);
+  }
+  const rows = getRows(SHEETS.CHROMEBOOKS).map(d => {
+    const tx = active.get(String(d.device_key).trim());
+    const grade = tx && getTransactionBorrowerType(tx) === 'teacher' ? 'ครู'
+      : tx && grades.get(String(tx.student_id || tx.borrower_id).trim());
+    const asset = normalizeAssetNo(d.asset_no);
+    const number = asset.match(/(\d+)-?\/\d{4}$/);
+    const status = normalizeDeviceStatus(d.device_status);
+    return {
+      no: number ? number[1] : /^\d+$/.test(asset) ? asset : '',
+      grade: grade && /^(ม\.?[1-6]|ครู)$/.test(grade) ? grade.replace(/^ม\.?/, 'ม.') : '',
+      status: status === STATUS.REPAIR ? 'repair' : tx || [STATUS.BORROWED_DEVICE, STATUS.BORROWING].includes(status)
+        ? 'loan' : status === STATUS.AVAILABLE ? 'free' : 'unknown'
+    };
+  });
+  const report = {rows, time:nowText()};
+  cache.put('publicInventory_v1', JSON.stringify(report), 30);
+  return report;
+}
+
 function lookupLoan_(data) {
   const q = normalizeAssetNo(data.query);
   if (!q || q.length > 120) throw Error('กรุณาตรวจสอบคำค้น');
@@ -240,6 +271,10 @@ function lookupLoan_(data) {
       return normalizeAssetNo(d.device_key) === q || asset === q || (short && short[1] === q);
     });
     if (matches.length !== 1) throw Error('ไม่พบเครื่องหรือเลขซ้ำ ลองใช้รหัสเครื่องเต็ม');
+    if (data.resolveAsset === true) {
+      const match = normalizeAssetNo(matches[0].asset_no).match(/(\d+)-?\/\d{4}$/);
+      if (match) return {no:match[1]};
+    }
     const status = normalizeDeviceStatus(matches[0].device_status);
     return {status:[STATUS.AVAILABLE,STATUS.REPAIR,STATUS.BORROWED_DEVICE,STATUS.BORROWING].includes(status) ? status : 'ไม่ระบุ'};
   }

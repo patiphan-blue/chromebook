@@ -1,0 +1,98 @@
+#portal{color:#202633;background:#f6f7fa;min-height:100dvh;font-size:15px;line-height:1.5;--edge:#e2e5ea;--red:#b71c22}
+#portal *{letter-spacing:0}
+#portal .pc-icon{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.pc-wrap{width:min(1200px,94%);margin:auto}
+#portal header{background:white;border-bottom:1px solid var(--edge)}
+.pc-bar,#portal button,#lookupForm,#lookupForm label,.pc-number{display:flex;align-items:center;gap:10px}
+#portal header .pc-bar{min-height:76px}
+#portal header img{border-radius:9px}
+#portal header b{font-size:20px;line-height:1.2;display:block}
+#portal small{font-size:14px;color:#60697a;display:block}
+#portal button{justify-content:center;cursor:pointer;font:inherit;min-height:38px;border-radius:7px;font-weight:600}
+#portal button:disabled{opacity:.45;cursor:default}
+#portal button:focus-visible,#portal input:focus-visible{outline:3px solid #e89090;outline-offset:1px}
+#portal #myLoans,.pc-title small,#pcCount,#portal dialog [data-close]{margin-left:auto}
+#portal #myLoans{padding:0 12px}
+#portal #signIn,#lookupForm button{background:var(--red);color:white;padding:0 20px;height:43px}
+#portal #signIn:hover,#lookupForm button:hover{background:#90151a}
+#portal h1{font-size:25px;font-weight:700}
+#portal h2{font-size:19px;font-weight:700}
+.pc-title{margin:26px 0 18px}
+#pcRefresh,.pc-footer button{background:white;border:1px solid var(--edge);width:38px}
+#pcTotals{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+#portal #pcTotals button,.pc-panel{background:white;border:1px solid var(--edge);border-radius:8px;box-shadow:0 2px 4px #16243b04}
+#portal #pcTotals button{text-align:left;justify-content:start;padding:17px 22px;gap:16px;color:#576172;font-weight:500}
+#portal #pcTotals button[aria-pressed=true],#portal #pcTotals button:hover{border-color:#dc8587}
+#portal #pcTotals strong{display:block;font-size:29px;line-height:1.25;color:#171d29}
+#pcTotals .pc-icon{box-sizing:content-box;width:25px;height:25px;padding:13px;border-radius:12px}
+.all .pc-icon{background:#fff0f0;color:var(--red)}
+.loan .pc-icon,.pc-badge.loan{color:#235eb6;background:#eaf3ff}
+.free .pc-icon,.pc-badge.free{color:#077550;background:#dcf8ec}
+.repair .pc-icon,.pc-badge.repair{color:#99500c;background:#fff1dc}
+.pc-layout{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(305px,1fr);gap:20px;margin:22px 0 0;padding-bottom:48px;align-items:start}
+.pc-layout aside{display:grid;gap:18px;min-width:0}
+.pc-panel{padding:21px;min-width:0}
+#lookupForm{margin:16px 0}
+#lookupForm label{flex:1;border:1px solid #ced4de;border-radius:7px;padding:0 12px;height:43px;min-width:0;color:#758095}
+#lookupForm input{width:100%;min-width:0;background:none;color:#222}
+#pcGrades{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+#portal #pcGrades button{padding:0 14px;color:#505a6a;background:#f3f5f8;min-height:35px;font-size:14px}
+#portal #pcGrades button[aria-pressed=true]{background:var(--red);color:white}
+#pcList{margin:0 -21px;border-top:1px solid var(--edge)}
+#portal #pcList .pc-row{display:grid;grid-template-columns:1.15fr 1fr 1fr 20px;gap:6px;text-align:left;align-items:center;padding:9px 22px;border-radius:0;border-bottom:1px solid #eef0f3;width:100%;font-weight:400}
+.pc-head{background:#f7f8fa;color:#515c6c;font-size:14px}
+#portal #pcList button[aria-pressed=true]{background:#fff2f2;box-shadow:inset 3px 0 var(--red);color:var(--red)}
+#portal #pcList button:hover,#portal #myLoans:hover,#portal #pcChart button:hover{background:#f8f0f0}
+#pcList .pc-icon{width:16px;color:#80899a}
+.pc-badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;border-radius:20px;justify-self:start;padding:4px 11px}
+.pc-badge:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.pc-footer{margin-top:14px}
+.pc-footer small{margin-right:auto}
+#portal aside .pc-icon{color:var(--red)}
+.pc-number,.pc-info{justify-content:space-between}
+.pc-number{margin:20px 0 14px}
+.pc-number strong{font-size:30px;overflow-wrap:anywhere}
+.pc-info{padding-top:14px;border-top:1px solid var(--edge)}
+#pcChart{margin-top:13px}
+#portal #pcChart button{font-weight:500;display:grid;width:100%;grid-template-columns:40px 1fr 36px;text-align:left}
+#pcChart b{text-align:right}
+#pcChart i{height:9px;background:#f0f1f5;border-radius:4px}
+#pcChart em{display:block;height:100%;background:#cc4549;border-radius:4px}
+#pcChart [aria-pressed=true] em{background:#8c1014}
+.pc-empty{padding:30px 0;text-align:center;color:#596475}
+#portal dialog{margin:auto;width:min(430px,94vw);padding:24px;border-radius:8px;max-height:90dvh}
+#portal dialog::backdrop{background:#19203070}
+#portal dialog label{display:block;margin:16px 0}
+#portal dialog input{margin-top:6px}
+#loginError{color:#b91c1c}
+#lookupResult{white-space:pre-line;overflow-wrap:anywhere}
+@media(max-width:840px){
+.pc-layout{display:flex;flex-direction:column;gap:14px}
+.pc-layout>*,.pc-layout aside{width:100%}
+#pcTotals{grid-template-columns:1fr 1fr;gap:9px}
+#portal #pcTotals button{padding:12px;gap:10px}
+#portal header .pc-bar{flex-wrap:wrap;gap:6px;padding:12px 0}
+#portal header img{width:36px;height:36px}
+#portal header b{font-size:16px}
+#portal header small{font-size:12px}
+#portal #signIn,#portal #myLoans{padding:0 10px;font-size:14px}
+#portal h1{font-size:19px}
+.pc-title{margin:15px 0;gap:5px}
+#portal .pc-title small{font-size:12px}
+.pc-panel{padding:14px}
+#pcList{margin:0 -14px}
+#portal #pcList .pc-row{padding:10px 12px;grid-template-columns:1fr .8fr 1fr 14px;font-size:14px}
+#pcGrades{display:grid;grid-template-columns:repeat(4,1fr)}
+#portal #pcGrades button{padding:0}
+#lookupForm button{padding:0 12px}
+#lookupForm label{padding:0 7px;gap:4px}
+#lookupForm input{font-size:16px}
+#portal #pcTotals strong{font-size:23px}
+#pcTotals .pc-icon{padding:8px;width:20px;height:20px}
+#portal #pcTotals button{font-size:13px}
+}
+@media(max-width:570px){
+#portal #myLoans{order:4;width:100%;background:#f6f7fa}
+#portal #signIn{margin-left:auto}
+#portal .pc-title{flex-wrap:wrap}
+}
