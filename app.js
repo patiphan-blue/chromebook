@@ -38,7 +38,6 @@ const NOTE_KEYS = ['หมายเหตุ', 'note'];
 
 document.addEventListener('DOMContentLoaded', () => {
   bindEvents();
-  bindMobileTopbar();
   setTodayDefaults();
   localStorage.removeItem(DASHBOARD_CACHE_KEY);
   if (!state.admin?.repair_token) {
@@ -53,29 +52,11 @@ document.addEventListener('DOMContentLoaded', () => {
 function bindEvents() {
   document.getElementById('showRegister').onclick = showBorrowerRegister;
   bindLoanLookup();
-  document.getElementById('publicRefreshBtn').addEventListener('click', loadPublicDashboard);
-  document.getElementById('mobileRefreshBtn').addEventListener('click', loadPublicDashboard);
-  document.getElementById('mobileLoginBtn').addEventListener('click', openLoginModal);
-  document.getElementById('mobileLogoutBtn').addEventListener('click', logout);
-  document.querySelectorAll('[data-scroll-target]').forEach((button) => {
-    button.addEventListener('click', () => {
-      if (button.classList.contains('side-link')) {
-        document.querySelectorAll('.side-link').forEach((link) => link.classList.toggle('active', link === button));
-      }
-      if (['adminPanel','tableSection'].includes(button.dataset.scrollTarget) && !state.admin) {
-        openLoginModal();
-        return;
-      }
-      if (button.hasAttribute('data-history')) {
-        state.dashboardClassFilter = '';
-        document.getElementById('dashboardClassFilter').value = '';
-        document.querySelector('[data-table="history"]').click();
-        document.getElementById('dashboardSearchInput').focus({preventScroll:true});
-      }
-      document.body.classList.remove('mobile-header-hidden');
-      document.getElementById(button.dataset.scrollTarget).scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  });
+  const picker = document.getElementById('taskPicker');
+  picker.onchange = () => showAdminPage(picker.value);
+  document.getElementById('publicRefreshBtn').onclick = () => showAdminPage(picker.value,true);
+  document.getElementById('assignClassSelect').onchange = changeAssignRoom;
+  document.getElementById('classSelect').onchange = changeReturnRoom;
   document.getElementById('dashboardSearchInput').addEventListener('input', (event) => {
     state.dashboardSearch = event.target.value;
     state.dashboardPage = 1;
@@ -104,13 +85,11 @@ function bindEvents() {
   document.querySelectorAll('.table-tab').forEach((button) => {
     button.addEventListener('click', () => {
       state.activeDashboardTable = button.dataset.table;
-      updatePhoneNav();
       state.dashboardPage = 1;
       document.querySelectorAll('.table-tab').forEach((tab) => tab.classList.toggle('active', tab === button));
       renderActiveDashboardTable();
     });
   });
-  document.getElementById('openLoginBtn').addEventListener('click', openLoginModal);
   document.getElementById('loginForm').addEventListener('submit', onLogin);
   document.getElementById('logoutBtn').addEventListener('click', logout);
   document.getElementById('assignBorrowerType').addEventListener('change', updateAssignBorrowerFields);
@@ -121,7 +100,7 @@ function bindEvents() {
   });
   document.getElementById('loadClassStudentsBtn').addEventListener('click', loadAssignClassStudents);
   document.getElementById('bulkAssignBtn').addEventListener('click', onBulkAssignDevices);
-  document.getElementById('loadBorrowersBtn').addEventListener('click', loadBorrowers);
+  document.getElementById('loadBorrowersBtn').addEventListener('click', changeReturnRoom);
   document.getElementById('bulkReturnBtn').addEventListener('click', onBulkReturn);
   document.getElementById('selectAllReturn').addEventListener('change', toggleAllReturns);
   document.getElementById('studentMasterFile').addEventListener('change', (event) => onExcelSelected(event, 'students'));
@@ -143,51 +122,13 @@ function bindEvents() {
   document.getElementById('loadDeviceReportBtn').addEventListener('click', loadDeviceReport);
   document.getElementById('printDeviceReportBtn').addEventListener('click', printDeviceReport);
   document.getElementById('downloadDeviceReportBtn').addEventListener('click', downloadDeviceReportExcel);
-  document.querySelectorAll('.tab-btn').forEach((button) => {
+  document.querySelectorAll('button[data-page]').forEach((button) => {
     button.addEventListener('click', () => showAdminPage(button.dataset.page));
   });
   document.querySelectorAll('.assign-mode-btn').forEach((button) => {
     button.addEventListener('click', () => showAssignMode(button.dataset.assignMode));
   });
 }
-
-function bindMobileTopbar() {
-  const topbar = document.querySelector('.mobile-topbar');
-  if (!topbar) return;
-
-  const mobileQuery = window.matchMedia('(max-width: 1023px)');
-  let lastScrollY = window.scrollY;
-  let ticking = false;
-
-  const updateTopbar = () => {
-    const currentY = Math.max(window.scrollY, 0);
-    const scrollingDown = currentY > lastScrollY + 8;
-    const scrollingUp = currentY < lastScrollY - 8;
-
-    document.body.classList.toggle('mobile-header-compact', mobileQuery.matches && currentY > 24);
-
-    if (mobileQuery.matches && scrollingDown && currentY > 160) {
-      document.body.classList.add('mobile-header-hidden');
-    } else if (!mobileQuery.matches || scrollingUp || currentY < 80) {
-      document.body.classList.remove('mobile-header-hidden');
-    }
-
-    lastScrollY = currentY;
-    ticking = false;
-  };
-
-  const requestTopbarUpdate = () => {
-    if (ticking) return;
-    ticking = true;
-    window.requestAnimationFrame(updateTopbar);
-  };
-
-  window.addEventListener('scroll', requestTopbarUpdate, { passive: true });
-  mobileQuery.addEventListener('change', updateTopbar);
-  topbar.addEventListener('focusin', () => document.body.classList.remove('mobile-header-hidden'));
-  updateTopbar();
-}
-
 
 function setTodayDefaults() {
   const today = new Date().toISOString().slice(0, 10);
@@ -202,13 +143,10 @@ function renderAuthState() {
   document.body.classList.toggle('locked', !loggedIn);
   document.getElementById('adminPanel').classList.toggle('hidden', !loggedIn);
   document.getElementById('tableSection').classList.toggle('hidden', !loggedIn);
-  document.getElementById('openLoginBtn').classList.toggle('hidden', loggedIn);
   document.getElementById('logoutBtn').classList.toggle('hidden', !loggedIn);
-  document.getElementById('mobileLoginBtn').classList.toggle('hidden', loggedIn);
-  document.getElementById('mobileLogoutBtn').classList.toggle('hidden', !loggedIn);
 
   if (loggedIn) {
-    document.getElementById('adminName').textContent = `เข้าสู่ระบบโดย ${state.admin.full_name || state.admin.username}`;
+    document.getElementById('adminName').textContent = state.admin.full_name || state.admin.username || 'ผู้ดูแลระบบ';
   }
 }
 
@@ -279,7 +217,7 @@ function bindLoanLookup() {
     result.textContent = '';
   }
   admin.oninput = reset;
-  admin.closest('details').ontoggle = reset;
+  document.getElementById('codesPage').addEventListener('leave', reset);
   admin.onsubmit = event => { event.preventDefault(); manage('check'); };
   el('issueCode').onclick = () => manage('issue');
   el('revokeCode').onclick = () => manage('revoke');
@@ -347,18 +285,36 @@ function clearSession() {
   location.reload();
 }
 
-function showAdminPage(page) {
-  document.querySelectorAll('.admin-page').forEach((el) => el.classList.add('hidden'));
-  document.getElementById(`${page}Page`).classList.remove('hidden');
-  document.querySelectorAll('.tab-btn').forEach((button) => {
-    button.classList.toggle('active', button.dataset.page === page);
-  });
-  if (page === 'return') loadClasses();
+function showAdminPage(page, refresh = false) {
+  const picker = document.getElementById('taskPicker');
+  picker.value = page;
+  const ledger = ['ledger','repair'].includes(page);
+  const active = document.getElementById(page + 'Page');
+  document.querySelectorAll('.admin-page').forEach(el => el.classList.toggle('hidden', el !== active));
+  document.getElementById('tableSection').classList.toggle('hidden', !ledger);
+  document.getElementById('taskPanel').classList.toggle('hidden',ledger || ['overview','codes'].includes(page));
+  document.getElementById('inventoryCheck').classList.toggle('hidden',page !== 'overview');
+  document.getElementById('taskTitle').textContent = picker.selectedOptions[0].textContent;
+  document.getElementById('publicRefreshBtn').hidden = ['codes','import'].includes(page);
+  document.querySelectorAll('button[data-page]').forEach(b => b.setAttribute('aria-current', b.dataset.page === page ? 'page' : 'false'));
+  if (page !== 'codes') document.getElementById('codesPage').dispatchEvent(new Event('leave'));
+  if (ledger && !refresh) {
+    document.getElementById('dashboardSearchInput').value = state.dashboardSearch = '';
+    document.getElementById('dashboardClassFilter').value = state.dashboardClassFilter = '';
+    document.querySelector(page === 'repair' ? '[data-table="devices"]' : '[data-table="history"]').click();
+  }
+  if (ledger || page === 'overview') loadPublicDashboard();
+  window.scrollTo({top:0,behavior:'instant'});
+  if (page === 'return') {
+    loadClasses();
+    if (refresh && document.getElementById('classSelect').value) changeReturnRoom();
+  }
   if (page === 'accessoryDebts') loadAccessoryDebts();
   if (page === 'termAudit') { loadTermAuditGrades(); loadTermAuditProgress(); }
   if (page === 'assign') {
     loadClasses();
-    loadAvailableDeviceOptions();
+    if (refresh && document.getElementById('assignClassSelect').value) loadAssignClassStudents();
+    else loadAvailableDeviceOptions();
   }
   if (page === 'requests') loadBorrowRequests();
   if (page === 'deviceReport') loadDeviceReport();
@@ -782,7 +738,7 @@ async function loadAvailableDeviceOptions() {
 
     devices.forEach((device) => {
       const label = device.asset_no
-        ? `${device.device_key} - ${device.asset_no}`
+        ? `${device.asset_no} · ${device.device_key}`
         : device.device_key;
       select.insertAdjacentHTML('beforeend', `<option value="${escapeAttr(device.device_key)}">${escapeHtml(label)}</option>`);
     });
@@ -845,6 +801,33 @@ async function loadClasses() {
   }
 }
 
+const assignmentsById = new Map();
+function changeAssignRoom() {
+  const select = document.getElementById('assignClassSelect');
+  if (assignmentsById.size && !confirm('เปลี่ยนห้องและยกเลิกรายการที่เลือกไว้?')) {
+    select.value = select.dataset.room;
+    return;
+  }
+  assignmentsById.clear();
+  select.dataset.room = select.value;
+  state.assignClassStudents = [];
+  document.getElementById('assignClassTable').replaceChildren();
+  renderAssignClassMeta();
+  if (select.value) loadAssignClassStudents();
+}
+
+function changeReturnRoom() {
+  const select = document.getElementById('classSelect');
+  if (document.querySelector('.return-check:checked, #borrowersTable details[open]') && !confirm('โหลดรายชื่อใหม่และยกเลิกการเลือกคืน?')) {
+    select.value = select.dataset.room;
+    return;
+  }
+  select.dataset.room = select.value;
+  document.getElementById('selectAllReturn').checked = false;
+  document.getElementById('borrowersTable').replaceChildren();
+  if (select.value) loadBorrowers();
+}
+
 async function loadAssignClassStudents() {
   const gradeLevel = document.getElementById('assignClassSelect').value;
   if (!gradeLevel) {
@@ -857,8 +840,12 @@ async function loadAssignClassStudents() {
   setTableLoading('assignClassTable', 5, 'กำลังโหลดรายชื่อนักเรียน...');
   document.getElementById('assignClassMeta').textContent = 'กำลังดึงรายชื่อจากฐานข้อมูล กรุณารอสักครู่...';
   try {
-    await loadAvailableDeviceOptions();
-    const students = await api('getStudentsByClass', { grade_level: gradeLevel });
+    const [students] = await Promise.all([api('getStudentsByClass', { grade_level: gradeLevel }),loadAvailableDeviceOptions()]);
+    if (gradeLevel !== document.getElementById('assignClassSelect').value) return;
+    for (const [id,key] of assignmentsById) {
+      if (!students.some(s => String(s.student_id) === id && !s.already_borrowing) ||
+          !state.availableDevices.some(d => String(d.device_key) === key)) assignmentsById.delete(id);
+    }
     state.assignClassStudents = students;
     state.assignStudentSearch = '';
     document.getElementById('assignStudentSearchInput').value = '';
@@ -873,10 +860,7 @@ async function loadAssignClassStudents() {
 function renderAssignClassTable(students = state.assignClassStudents) {
   const tbody = document.getElementById('assignClassTable');
   const meta = document.getElementById('assignClassMeta');
-  const selectedByStudent = {};
-  document.querySelectorAll('.class-device-select').forEach((select) => {
-    if (select.value) selectedByStudent[select.dataset.studentId] = select.value;
-  });
+  const selectedByStudent = Object.fromEntries(assignmentsById);
   const rows = filterAssignStudents(students);
   const readyCount = students.filter((student) => !student.already_borrowing).length;
   const selectedCount = Object.keys(selectedByStudent).length;
@@ -884,7 +868,7 @@ function renderAssignClassTable(students = state.assignClassStudents) {
   tbody.innerHTML = '';
   meta.textContent = students.length
     ? `พบ ${students.length} คน | พร้อมยืม ${readyCount} คน | เลือกเครื่องแล้ว ${selectedCount} คน | แสดง ${rows.length} คน`
-    : 'เลือกห้องแล้วกดดึงรายชื่อ เพื่อเริ่มเลือกเลขเครื่องที่ยังว่าง';
+    : 'ยังไม่มีรายชื่อนักเรียน';
 
   rows.forEach((student) => {
     tbody.insertAdjacentHTML('beforeend', `
@@ -897,7 +881,7 @@ function renderAssignClassTable(students = state.assignClassStudents) {
           <select class="input class-device-select" data-student-id="${escapeAttr(student.student_id)}" ${student.already_borrowing ? 'disabled' : ''}>
             <option value="">เลือกเครื่อง</option>
             ${state.availableDevices.map((device) => {
-              const label = device.asset_no ? `${device.device_key} - ${device.asset_no}` : device.device_key;
+              const label = device.asset_no ? `${device.asset_no} · ${device.device_key}` : device.device_key;
               const selected = String(selectedByStudent[student.student_id] || '') === String(device.device_key) ? ' selected' : '';
               return `<option value="${escapeAttr(device.device_key)}"${selected}>${escapeHtml(label)}</option>`;
             }).join('')}
@@ -907,7 +891,11 @@ function renderAssignClassTable(students = state.assignClassStudents) {
     `);
   });
   document.querySelectorAll('.class-device-select').forEach((select) => {
-    select.addEventListener('change', () => renderAssignClassMeta());
+    select.addEventListener('change', () => {
+      if (select.value) assignmentsById.set(select.dataset.studentId,select.value);
+      else assignmentsById.delete(select.dataset.studentId);
+      renderAssignClassMeta();
+    });
   });
   if (!rows.length) {
     tbody.innerHTML = '<tr><td colspan="5" class="text-center text-slate-500">ไม่พบนักเรียนตามเงื่อนไขนี้</td></tr>';
@@ -919,10 +907,10 @@ function renderAssignClassMeta() {
   const students = state.assignClassStudents;
   const rows = filterAssignStudents(students);
   const readyCount = students.filter((student) => !student.already_borrowing).length;
-  const selectedCount = Array.from(document.querySelectorAll('.class-device-select')).filter((select) => select.value).length;
+  const selectedCount = assignmentsById.size;
   meta.textContent = students.length
     ? `พบ ${students.length} คน | พร้อมยืม ${readyCount} คน | เลือกเครื่องแล้ว ${selectedCount} คน | แสดง ${rows.length} คน`
-    : 'เลือกห้องแล้วกดดึงรายชื่อ เพื่อเริ่มเลือกเลขเครื่องที่ยังว่าง';
+    : 'ยังไม่มีรายชื่อนักเรียน';
 }
 
 function filterAssignStudents(students) {
@@ -939,6 +927,7 @@ function renderAvailableDevicePanel() {
   const list = document.getElementById('assignAvailableList');
   if (!list) return;
   const devices = state.availableDevices || [];
+  document.getElementById('availableSummary').textContent = 'เครื่องว่าง ' + devices.length + ' เครื่อง';
   if (!devices.length) {
     list.innerHTML = '<p class="empty-state">ยังไม่มีเครื่องว่างในระบบ</p>';
     return;
@@ -952,10 +941,8 @@ function renderAvailableDevicePanel() {
 }
 
 async function onBulkAssignDevices() {
-  const selects = Array.from(document.querySelectorAll('.class-device-select'));
-  const assignments = selects
-    .filter((select) => select.value)
-    .map((select) => ({ student_id: select.dataset.studentId, device_key: select.value }));
+  const assignments = Array.from(assignmentsById, ([student_id,device_key]) => ({student_id,device_key}));
+  if (assignments.length && state.assignStudentSearch && !confirm('บันทึกทั้ง ' + assignments.length + ' คน รวมรายการที่ซ่อนจากการค้นหา?')) return;
   const duplicate = findDuplicate(assignments.map((item) => item.device_key));
   if (duplicate) {
     toast(`เลือกเครื่อง ${duplicate} ซ้ำ`, true);
@@ -975,6 +962,7 @@ async function onBulkAssignDevices() {
       note: 'ยืมรายห้อง',
     });
     toast(`${res.message}: สำเร็จ ${res.assigned_count}, ข้าม ${res.skipped_count}`);
+    assignmentsById.clear();
     loadAssignClassStudents();
     loadPublicDashboard();
   } catch (error) {
@@ -1005,6 +993,7 @@ async function loadBorrowers() {
   setTableLoading('borrowersTable', 6, 'กำลังโหลดรายการที่ยืมอยู่...');
   try {
     const rows = await api('getBorrowersByClass', { grade_level: gradeLevel });
+    if (gradeLevel !== document.getElementById('classSelect').value) return;
     const tbody = document.getElementById('borrowersTable');
     tbody.innerHTML = '';
     rows.forEach((row) => {

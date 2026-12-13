@@ -27,7 +27,6 @@ function initPortal() {
       showAdminPage('assign');
       hydrateDashboardFromCache();
     }
-    loadPublicDashboard();
     window.scrollTo(0,0);
   };
   $('myLoans').onclick = () => $('personalDialog').showModal();

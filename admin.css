@@ -1,0 +1,80 @@
+@media screen {
+.school-canvas {--school-red:#90142a;background:#f6f7f9;color:#222938;display:grid;grid-template-columns:244px minmax(0,1fr);grid-template-rows:auto 1fr}
+.school-canvas .hidden,.school-canvas [hidden]{display:none!important}
+.admin-bar,.admin-bar button,.admin-menu button,.admin-heading,.admin-heading button{display:flex;align-items:center;gap:11px}
+.admin-bar{grid-column:1/-1;background:#710e20;color:white;padding:12px 26px}
+.admin-bar img{border-radius:50%}
+.admin-bar b{font-size:18px}
+.admin-bar small{display:block;color:#ffe1e6}
+#adminName{margin-left:auto;font-size:14px}
+.admin-bar button,.admin-heading button{justify-content:center;min-width:40px;min-height:40px;border:1px solid #ffffff55;border-radius:7px}
+#showRegister{padding:0 14px;background:white;color:#781024;font-weight:600}
+:is(.school-canvas,#phoneNav) .pc-icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.admin-menu{background:white;border-right:1px solid #e6e7eb;padding:12px;min-height:calc(100vh - 78px)}
+.admin-menu small{display:block;color:#777988;font-weight:600;padding:16px 13px 6px}
+.admin-menu button{width:100%;font-weight:500;padding:11px 13px;font-size:15px;border-radius:6px;margin:2px 0}
+.admin-menu button:hover,.admin-heading button:hover{background:#f5f5f7}
+.admin-menu [aria-current=page],#phoneNav [aria-current=page]{color:#90142a;background:#fcedef;font-weight:700}
+#mainContent{margin:0 auto;padding:26px 30px;width:100%;max-width:1440px;min-width:0}
+.admin-heading{margin-bottom:20px}
+.admin-heading h1{font-weight:700;font-size:25px}
+.admin-heading button{margin-left:auto;background:white;border-color:#dddfe4}
+#taskPicker{display:none}
+#adminPanel{margin:0}
+#mainContent .dashboard-panel{border:1px solid #e2e4e9;border-radius:8px;padding:20px;box-shadow:none}
+#mainContent :is(.btn-primary,.btn-secondary,.table-tab,.assign-mode-btn,.input){border-radius:7px;min-height:42px}
+#mainContent .btn-primary{background:#91132a;color:white}
+#mainContent .workbench-grid{display:block}
+#mainContent .workbench-main{border:none;border-radius:0}
+.assign-heading>div{display:inline-flex;gap:3px;background:#eff1f4;padding:4px;border-radius:8px}
+#mainContent .assign-mode-btn{background:transparent;color:#596070;border:none;min-height:36px;padding:6px 18px}
+#mainContent .assign-mode-btn.active{color:#891127;background:white;box-shadow:0 1px 4px #1e23311a}
+#mainContent .toolbar-grid{background:white;grid-template-columns:minmax(145px,1fr) minmax(180px,1.3fr) auto auto;padding:18px 0;border-bottom:none}
+#mainContent .workbench-meta{background:white;padding:0 0 13px;color:#596070;font-size:14px;border:none}
+#mainContent .compact-table{border:1px solid #e4e6ea;border-radius:7px;max-height:52vh}
+#mainContent .table th{background:#f5f6f8;color:#505866}
+#mainContent .row-ready td,#mainContent .row-borrowing td{background:white}
+#mainContent .table tr:hover td{background:#fff8f8}
+#mainContent .class-device-select{min-width:150px;max-width:250px}
+#mainContent .empty-state{text-align:center;padding:44px 10px}
+#assignForm{margin-top:20px}
+.device-drawer{margin-top:16px;border-top:1px solid #eee;padding-top:14px}
+.device-drawer summary{color:#096648;font-weight:600;cursor:pointer}
+.device-drawer .device-list{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));max-height:300px}
+#mainContent :is(#termAuditPage,#accessoryDebtsPage)>h3:first-child,#overviewPage .theme-accent{display:none}
+#mainContent .dashboard-table-tabs{flex-wrap:wrap}
+#mainContent .dashboard-table-controls{min-width:0;width:100%}
+#mainContent .dashboard-table-header{display:flex;flex-direction:column;align-items:stretch}
+#mainContent .dashboard-table-header>div:first-child{order:2}
+#mainContent .dashboard-table-header #dashboardTableMeta{margin:0}
+@media(max-width:1150px){#mainContent .toolbar-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:1023px){
+.school-canvas{display:block}
+.admin-menu,#adminName,#taskTitle{display:none}
+.admin-bar{padding:10px 14px;gap:8px}
+.admin-bar img{width:42px}
+.admin-bar b{font-size:15px}
+.admin-bar small{font-size:12px}
+#showRegister{margin-left:auto}
+#mainContent{padding:18px 14px calc(86px + env(safe-area-inset-bottom))}
+#mainContent .dashboard-panel{padding:14px}
+.admin-heading{margin-bottom:14px}
+#taskPicker{display:block;background:white;flex:1;min-width:0;font-weight:700;border:1px solid #d8dbe1;border-radius:7px;padding:10px 12px}
+#phoneNav button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;font-size:13px}
+#phoneNav button[hidden]{display:none}
+}
+@media(max-width:600px){
+#showRegister span{display:none}
+#showRegister{padding:0}
+#mainContent .toolbar-grid{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#mainContent .toolbar-grid label{grid-column:1/-1}
+#mainContent .toolbar-grid button{font-size:14px;padding:8px 4px}
+.assign-heading>div{display:grid;grid-template-columns:1fr 1fr}
+#mainContent .assign-mode-btn{padding:6px;font-size:14px}
+#mainContent .compact-table{max-height:none}
+#mainContent .class-device-select{min-width:0;max-width:100%}
+#mainContent .dashboard-table-controls{display:flex;flex-direction:column;align-items:stretch}
+#mainContent .table-tab{font-size:14px;padding:6px 10px}
+}
+}
+@media print{.admin-bar,.admin-menu,.admin-heading,#phoneNav{display:none!important}}

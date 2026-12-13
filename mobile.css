@@ -31,7 +31,7 @@
   #adminPanel .phone-table tbody tr{border-bottom:5px solid #edf0f3;padding:8px 0}
   #adminPanel .phone-table td{display:block;white-space:normal;overflow-wrap:anywhere;padding:7px 10px;text-align:left;width:auto}
   #adminPanel .phone-table td[data-field]{display:grid;grid-template-columns:32% minmax(0,1fr);gap:6px}
-  #adminPanel .phone-table td[data-field]::before{content:attr(data-field);color:#615c5a;font-size:13px;grid-row:1/12}
+  #adminPanel .phone-table td[data-field]::before{content:attr(data-field);color:#615c5a;font-size:13px;grid-row:1}
   #adminPanel .phone-table td>*{grid-column:2;max-width:100%;min-width:0}
   #adminPanel summary{padding:12px 0;color:#a61919}
 }
