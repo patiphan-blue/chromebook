@@ -76,6 +76,8 @@ function handleRequest(e) {
       accessoryHistory: () => { requireRepairAdmin(data); return getAccessoryEvents().filter((row) => String(row.device_key) === String(data.device_key)).reverse(); },
       logout: () => CacheService.getScriptCache().remove('repair_auth:' + data.repair_token),
       login: () => login(data),
+      lookupLoan: () => lookupLoan_(data),
+      borrowerCode: () => withWriteLock_(() => borrowerCode_(data)),
       dashboardSummary: () => getDashboardSummary(),
       dashboard: () => getDashboard(),
       dashboardTables: () => getDashboardTables(),
@@ -107,7 +109,7 @@ function handleRequest(e) {
       return jsonResponse({ success: false, message: 'Invalid action: ' + action });
     }
 
-    if (!['ping','login'].includes(action)) requireRepairAdmin(data);
+    if (!['ping','login','lookupLoan'].includes(action)) requireRepairAdmin(data);
     const serialized = ['login','assignDevice','bulkAssignDevices','validateBulkLoans','importStudentMaster','importBorrowHistory','importData','createBorrowRequest','updateBorrowRequestStatus'];
     const result = serialized.includes(action) ? withWriteLock_(routes[action]) : routes[action]();
     if (action === 'dashboardSummary') delete result.available_devices;
@@ -203,6 +205,75 @@ function upgradeDatabase() {
 
   SpreadsheetApp.flush();
   return 'Database upgraded safely. Existing data was not cleared.';
+}
+
+function borrowerCode_(data) {
+  const type = data.type;
+  const id = required(data.id, 'รหัสผู้ยืม');
+  if (!['teacher','student'].includes(type) || id === '0') throw Error('ตรวจสอบประเภทและรหัส');
+  const people = getRows(type === 'teacher' ? SHEETS.TEACHERS : SHEETS.STUDENTS)
+    .filter(p => String(p[type + '_id']) === id);
+  if (people.length !== 1) throw Error('ไม่พบรหัสหรือมีรหัสซ้ำ');
+  const name = people[0].full_name;
+  const key = 'loanCode:' + type + ':' + id;
+  const props = PropertiesService.getScriptProperties();
+  if (data.mode === 'check') return {name, exists: !!props.getProperty(key)};
+  if (data.name !== name) throw Error('กรุณาตรวจสอบชื่ออีกครั้ง');
+  if (data.mode === 'revoke') {
+    props.deleteProperty(key);
+    return {name};
+  }
+  if (data.mode !== 'issue') throw Error('คำสั่งไม่ถูกต้อง');
+  const code = Utilities.getUuid().replace(/-/g,'').slice(0,12).toUpperCase();
+  props.setProperty(key, passwordInput_(key + ':' + code));
+  return {name, code:code.match(/.{4}/g).join('-')};
+}
+
+function lookupLoan_(data) {
+  const q = normalizeAssetNo(data.query);
+  if (!q || q.length > 120) throw Error('กรุณาตรวจสอบคำค้น');
+  const devices = getRows(SHEETS.CHROMEBOOKS);
+  if (!data.personal) {
+    const matches = devices.filter(d => {
+      const asset = normalizeAssetNo(d.asset_no);
+      const short = asset.match(/(\d+)-?\/\d{4}$/);
+      return normalizeAssetNo(d.device_key) === q || asset === q || (short && short[1] === q);
+    });
+    if (matches.length !== 1) throw Error('ไม่พบเครื่องหรือเลขซ้ำ ลองใช้รหัสเครื่องเต็ม');
+    const status = normalizeDeviceStatus(matches[0].device_status);
+    return {status:[STATUS.AVAILABLE,STATUS.REPAIR,STATUS.BORROWED_DEVICE,STATUS.BORROWING].includes(status) ? status : 'ไม่ระบุ'};
+  }
+  const fail = 'ตรวจสอบชื่อหรือรหัสผู้ยืมและรหัสส่วนตัวอีกครั้ง';
+  const code = String(data.code || '').toUpperCase().replace(/[-\s]/g,'');
+  if (!/^[A-F0-9]{12}$/.test(code)) throw Error(fail);
+  const props = PropertiesService.getScriptProperties().getProperties();
+  const owners = [];
+  for (const type of ['student','teacher']) {
+    for (const person of getRows(type === 'student' ? SHEETS.STUDENTS : SHEETS.TEACHERS)) {
+      const id = String(person[type + '_id'] || '');
+      const key = type + ':' + id;
+      const prop = 'loanCode:' + key;
+      if (props[prop] && (normalizeAssetNo(id) === q || (q.length >= 2 && normalizeAssetNo(person.full_name).includes(q))) &&
+          props[prop] === passwordInput_(prop + ':' + code)) owners.push(key);
+    }
+  }
+  if (owners.length !== 1) throw Error(fail);
+  const all = getRows(SHEETS.TRANSACTIONS);
+  const events = getAccessoryEvents();
+  const rows = all.filter(t => getTransactionBorrowerKey(t) === owners[0] &&
+    (isBorrowingStatus(t.status) || t.status === STATUS.RETURNED)).reverse().map(t => {
+    const device = devices.find(d => String(d.device_key) === String(t.device_key)) || {};
+    const checks = t.transaction_id && all.filter(x => x.transaction_id === t.transaction_id).length === 1
+      ? events.filter(e => e.transaction_id === t.transaction_id && String(e.device_key) === String(t.device_key) &&
+        (!e.borrower_id || owners[0].endsWith(':' + e.borrower_id))) : [];
+    const latest = checks[checks.length - 1] || {};
+    const audit = checks.reverse().find(e => e.term && e.academic_year);
+    return {asset:device.asset_no || '-', device:t.device_key, status:t.status, start:t.borrow_date, end:t.return_date,
+      repair:isBorrowingStatus(t.status) && normalizeDeviceStatus(device.device_status) === STATUS.REPAIR,
+      term:audit ? audit.term + '/' + audit.academic_year : '', items:['pen','pen_charger','charger'].map(k =>
+        ['ครบ','ขาด','ชำรุด','คืนแล้ว'].includes(latest[k]) ? latest[k] : 'ยังไม่ได้ตรวจ')};
+  });
+  return {rows};
 }
 
 function login(data) {

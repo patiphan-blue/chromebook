@@ -52,6 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function bindEvents() {
+  bindLoanLookup();
   document.getElementById('publicRefreshBtn').addEventListener('click', loadPublicDashboard);
   document.getElementById('mobileRefreshBtn').addEventListener('click', loadPublicDashboard);
   document.getElementById('mobileLoginBtn').addEventListener('click', openLoginModal);
@@ -215,7 +216,97 @@ function renderAuthState() {
 function openLoginModal() {
   document.getElementById('loginModal').classList.remove('hidden');
   document.getElementById('loginModal').classList.add('flex');
-  document.getElementById('username').focus();
+  document.getElementById('lookupForm').elements.query.focus();
+}
+
+function bindLoanLookup() {
+  const el = id => document.getElementById(id);
+  const form = el('lookupForm');
+  const {query, personal, code} = form.elements;
+  const output = el('lookupResult');
+  let timer, request = 0;
+  function clear() {
+    request++;
+    output.replaceChildren();
+    code.value = '';
+    clearTimeout(timer);
+  }
+  query.oninput = clear;
+  personal.onchange = () => {
+    clear();
+    code.disabled = !personal.checked;
+    code.required = personal.checked;
+    code.style.display = personal.checked ? 'block' : 'none';
+    query.placeholder = personal.checked ? 'ชื่อ รหัสนักเรียน หรือรหัสครู' : 'เช่น 2240';
+  };
+  el('adminLogin').ontoggle = clear;
+  window.addEventListener('pagehide', clear);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    const token = ++request;
+    clearTimeout(timer);
+    output.replaceChildren();
+    setButtonBusy(button,true,'กำลังค้นหา...');
+    try {
+      const result = await api('lookupLoan',{query:query.value, personal:personal.checked, code:code.value});
+      if (token !== request) return;
+      if (result.status) output.textContent = 'สถานะเครื่อง: ' + result.status;
+      else if (!result.rows.length) output.textContent = 'ไม่พบประวัติยืมคืน';
+      else for (const row of result.rows) {
+        const p = document.createElement('p');
+        p.className = 'border-t mt-3 pt-3 text-sm';
+        p.textContent = [row.status + (row.repair ? ' · ส่งซ่อม' : ''), row.asset, row.device,
+          'ยืม ' + row.start + (row.end ? ' · คืน ' + row.end : ''),
+          'ผลตรวจเทอมล่าสุด: ' + (row.term || 'ยังไม่มีผล'),
+          ...row.items.map((item,i) => ['ปากกา','ที่ชาร์จปากกา','สายชาร์จเครื่อง'][i] + ': ' + item)].join('\n');
+        output.append(p);
+      }
+      output.scrollTop = 0;
+      if (personal.checked) timer = setTimeout(() => { clear(); query.value = ''; }, 120000);
+    } catch (error) {
+      if (token === request) output.textContent = error.message;
+    } finally {
+      code.value = '';
+      setButtonBusy(button,false);
+    }
+  };
+
+  const admin = el('codeForm'), actions = el('codeActions'), result = el('codeResult');
+  let checked, generation = 0;
+  function reset() {
+    generation++;
+    checked = null;
+    actions.hidden = true;
+    result.textContent = '';
+  }
+  admin.oninput = reset;
+  admin.closest('details').ontoggle = reset;
+  admin.onsubmit = event => { event.preventDefault(); manage('check'); };
+  el('issueCode').onclick = () => manage('issue');
+  el('revokeCode').onclick = () => manage('revoke');
+  async function manage(mode) {
+    if (mode !== 'check' && (!checked || (checked.exists && !confirm('รหัสเดิมจะใช้ไม่ได้ ยืนยันดำเนินการ?')))) return;
+    const token = ++generation;
+    actions.hidden = true;
+    const button = admin.querySelector('button');
+    button.disabled = true;
+    result.textContent = 'กำลังดำเนินการ...';
+    try {
+      const res = await api('borrowerCode',{mode,type:admin.elements.type.value,id:admin.elements.borrower.value,name:checked?.name});
+      if (token !== generation) return;
+      checked = res;
+      result.textContent = res.name + ' · ' + (res.code ? 'รหัสส่วนตัว ' + res.code + ' (แสดงครั้งเดียว)' :
+        mode === 'revoke' ? 'ยกเลิกรหัสแล้ว' : res.exists ? 'มีรหัสแล้ว' : 'ยังไม่มีรหัส');
+      actions.hidden = mode !== 'check';
+      el('revokeCode').hidden = !res.exists;
+      el('issueCode').textContent = res.exists ? 'ออกรหัสใหม่' : 'ออกรหัสส่วนตัว';
+      if (res.code) setTimeout(() => { if (generation === token) reset(); }, 120000);
+    } catch (error) {
+      if (token === generation) result.textContent = error.message;
+    } finally { button.disabled = false; }
+  }
 }
 
 function closeLoginModal() {
