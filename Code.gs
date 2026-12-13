@@ -291,6 +291,7 @@ function getDashboardSummary() {
     available: statusCounts[STATUS.AVAILABLE] || 0,
     borrowed: (statusCounts[STATUS.BORROWED_DEVICE] || 0) + (statusCounts[STATUS.BORROWING] || 0),
     repairing: statusCounts[STATUS.REPAIR] || 0,
+    repair_loans: countRepairLoans_(chromebooks, active),
     active_transactions: active.length,
     teacher_count: active.filter(row => getTransactionBorrowerType(row) === 'teacher').length,
     status_counts: statusCounts,
@@ -303,7 +304,7 @@ function getDashboardSummary() {
 
 function buildDeviceTrackingRows(chromebooks, transactions, students, teachers) {
   const checksByTransaction = indexBy(getAccessoryEvents(), 'transaction_id');
-  const lastTransactionByDevice = indexBy(transactions, 'device_key');
+  const lastTransactionByDevice = indexBy(transactions.filter(t => t.status !== 'ยกเลิกรายการซ้ำ'), 'device_key');
   const studentsById = indexBy(students, 'student_id');
   const teachersById = indexBy(teachers, 'teacher_id');
   const activeByDevice = {};
@@ -415,6 +416,54 @@ function reconcileDeviceRows(chromebooks, transactions) {
   return changed;
 }
 
+function countRepairLoans_(devices, active) {
+  const keys = new Set(active.map(t => String(t.device_key || '').trim()).filter(Boolean));
+  return devices.filter(d => normalizeDeviceStatus(d.device_status) === STATUS.REPAIR && keys.has(String(d.device_key).trim())).length;
+}
+
+function inventoryIssues_(devices, transactions) {
+  const issues = [];
+  const groups = new Map();
+  const key = v => String(v ?? '').trim();
+  function add(type, id, label) {
+    if (!id) return;
+    const name = type + ' · ' + id;
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(label);
+  }
+  const active = transactions.filter(t => isBorrowingStatus(t.status));
+  const known = new Set(devices.map(d => key(d.device_key)));
+  const loans = new Map();
+  active.forEach(t => {
+    const k = key(t.device_key);
+    const borrower = getTransactionBorrowerKey(t);
+    const label = [t.borrower_name, borrower, k, 'Transactions แถว ' + t.__sheetRow].join(' · ');
+    add('เครื่องถูกยืมซ้ำ', k, label);
+    if (borrower.endsWith(':')) issues.push('ไม่มีรหัสผู้ยืม · ' + label);
+    else add('ผู้ยืมมีหลายรายการ', borrower, label);
+    if (!k || !known.has(k)) issues.push('ไม่พบเครื่องในทะเบียน · ' + label);
+    loans.set(k, t);
+  });
+  devices.forEach(d => {
+    const k = key(d.device_key);
+    const label = [d.asset_no, k, 'Chromebooks แถว ' + d.__sheetRow].join(' · ');
+    if (!k) issues.push('ไม่มีรหัสเครื่อง · ' + label);
+    add('รหัสเครื่องซ้ำ', k, label);
+    add('เลขทรัพย์สินซ้ำ', key(d.asset_no), label);
+    const t = loans.get(k);
+    const status = normalizeDeviceStatus(d.device_status);
+    const holder = t ? getTransactionBorrowerKey(t).split(':').slice(1).join(':') : '';
+    const expected = t ? [STATUS.BORROWED_DEVICE, STATUS.BORROWING, STATUS.REPAIR] : [STATUS.AVAILABLE, STATUS.REPAIR];
+    if (!expected.includes(status) || key(d.current_student_id) !== holder) {
+      issues.push('สถานะหรือผู้ถือไม่ตรง · ' + label + ' · ทะเบียน: ' + status + ' / ' + (d.current_student_id || '-') + ' · ผู้ยืมตามรายการ: ' + (holder || '-'));
+    }
+  });
+  groups.forEach((rows, name) => {
+    if (rows.length > 1) issues.push(name + ' : ' + rows.join(' / '));
+  });
+  return issues;
+}
+
 function getDashboardTables() {
   const students = getRows(SHEETS.STUDENTS);
   const teachers = getRows(SHEETS.TEACHERS);
@@ -427,11 +476,17 @@ function getDashboardTables() {
     .map((tx) => formatDashboardTransaction(tx, studentsById, teachersById));
 
   return {
-    devices: buildDeviceTrackingRows(getRows(SHEETS.CHROMEBOOKS), transactions, students, teachers),
-    students: rows.filter((row) => row.borrower_type === 'student' && row.status !== STATUS.RETURNED),
-    teachers: rows.filter((row) => row.borrower_type === 'teacher' && row.status !== STATUS.RETURNED),
+    ...inventoryReport_(transactions, students, teachers),
+    students: rows.filter((row) => row.borrower_type === 'student' && isBorrowingStatus(row.status)),
+    teachers: rows.filter((row) => row.borrower_type === 'teacher' && isBorrowingStatus(row.status)),
     returned: rows.filter((row) => row.status === STATUS.RETURNED),
   };
+}
+
+function inventoryReport_(transactions, students, teachers) {
+  const devices = getRows(SHEETS.CHROMEBOOKS);
+  return { issues: inventoryIssues_(devices, transactions),
+    devices: buildDeviceTrackingRows(devices, transactions, students, teachers) };
 }
 
 function formatDashboardTransaction(tx, studentsById, teachersById) {

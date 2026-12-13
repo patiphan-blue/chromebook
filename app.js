@@ -297,6 +297,9 @@ function showAdminPage(page) {
 }
 
 async function loadPublicDashboard() {
+  const check = document.getElementById('inventoryStatus');
+  check.textContent = 'กำลังตรวจทะเบียนเครื่อง...';
+  document.getElementById('inventoryIssues').replaceChildren();
   const loadToken = ++state.dashboardLoadToken;
   if (!state.dashboardHasVisibleData) {
     renderDashboardLoading();
@@ -325,6 +328,7 @@ async function loadPublicDashboard() {
     else state.dashboardTablesLoading = false;
   } catch (error) {
     state.dashboardTablesLoading = false;
+    check.textContent = 'ตรวจทะเบียนไม่ได้ กรุณารีเฟรชข้อมูล';
     state.dashboardTablesError = error.message || 'โหลดข้อมูลไม่สำเร็จ';
     document.body.classList.remove('dashboard-loading', 'dashboard-refreshing');
     const meta = document.getElementById('dashboardTableMeta');
@@ -354,6 +358,7 @@ function renderDashboardSummary(dashboard) {
   document.getElementById('availableDevices').textContent = dashboard.available || 0;
   document.getElementById('borrowedDevices').textContent = dashboard.borrowed || 0;
   document.getElementById('repairDevices').textContent = dashboard.repairing || 0;
+  document.getElementById('repairLoans').textContent = dashboard.repair_loans == null ? '' : 'ในจำนวนนี้ยังมีผู้ยืม ' + dashboard.repair_loans + ' เครื่อง';
   document.getElementById('totalStudents').textContent = dashboard.total_students || 0;
 
   state.dashboardHasVisibleData = true;
@@ -390,7 +395,7 @@ function cacheDashboardSnapshot(dashboard, dashboardTables) {
   try {
     const snapshot = {
       saved_at: new Date().toISOString(),
-      dashboard: Object.fromEntries(['total_students','total_devices','available','borrowed','repairing','active_transactions','teacher_count'].map(key => [key, Number(dashboard[key]) || 0])),
+      dashboard: Object.fromEntries(['total_students','total_devices','available','borrowed','repairing','repair_loans','active_transactions','teacher_count'].map(key => [key, Number(dashboard[key]) || 0])),
     };
     localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(snapshot));
     state.dashboardCacheTime = snapshot.saved_at;
@@ -403,6 +408,17 @@ async function loadDashboardTablesInBackground(loadToken, dashboard, availableDe
   try {
     const tables = await api('dashboardTables');
     if (loadToken !== state.dashboardLoadToken) return;
+    const status = document.getElementById('inventoryStatus');
+    const issues = tables.issues;
+    status.classList.toggle('theme-danger', !!issues?.length);
+    status.textContent = !Array.isArray(issues) ? 'ยังไม่มีผลตรวจทะเบียน' : issues.length
+      ? 'ทะเบียนเครื่อง: พบ ' + issues.length + ' ข้อที่ควรตรวจสอบ · ดูรายละเอียด'
+      : 'ทะเบียนเครื่อง: ไม่พบข้อมูลซ้ำหรือสถานะผิดปกติ';
+    document.getElementById('inventoryIssues').replaceChildren(...(issues || []).map((message, i) => {
+      const li = document.createElement('li');
+      li.textContent = (i + 1) + '. ' + message;
+      return li;
+    }));
     const deviceTracking = Array.isArray(tables.devices) ? tables.devices
       : Array.isArray(dashboard.device_tracking) ? dashboard.device_tracking
       : buildDeviceTrackingFallback(availableDevices, tables);
@@ -422,6 +438,7 @@ async function loadDashboardTablesInBackground(loadToken, dashboard, availableDe
     if (loadToken !== state.dashboardLoadToken) return;
     state.dashboardTablesLoading = false;
     state.dashboardTablesError = error.message || 'โหลดตารางติดตามไม่สำเร็จ';
+    document.getElementById('inventoryStatus').textContent = 'ตรวจทะเบียนไม่ได้ กรุณารีเฟรชข้อมูล';
     renderActiveDashboardTable();
     toast(state.dashboardTablesError, true);
   }
@@ -648,6 +665,9 @@ function normalizeSearch(value) {
 
 async function onAssignDevice(event) {
   event.preventDefault();
+  const button = event.target.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  setButtonBusy(button, true, 'กำลังบันทึก...');
   try {
     const borrowerType = document.getElementById('assignBorrowerType').value;
     const res = await api('assignDevice', {
@@ -666,6 +686,8 @@ async function onAssignDevice(event) {
     loadClasses();
   } catch (error) {
     toast(error.message, true);
+  } finally {
+    setButtonBusy(button, false);
   }
 }
 
@@ -1924,7 +1946,16 @@ function mergeSummary(target, source) {
   });
 }
 
+const pendingWrites = new Set();
 async function api(action, data = {}) {
+  if (!/^(assignDevice|bulkAssignDevices|bulkReturn|import.*|deviceRepair|update.*|receiveAccessories|createBorrowRequest)$/.test(action)) return sendRequest(action, data);
+  if (pendingWrites.has(action)) throw new Error('กำลังบันทึก กรุณารอสักครู่');
+  pendingWrites.add(action);
+  try { return await sendRequest(action, data); }
+  finally { pendingWrites.delete(action); }
+}
+
+async function sendRequest(action, data) {
   if (!API_URL || API_URL === 'รอใส่ URL ของ GAS') {
     throw new Error('กรุณาใส่ Web App URL ของ Google Apps Script ในไฟล์ app.js ก่อน');
   }
