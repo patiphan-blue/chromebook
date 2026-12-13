@@ -1,3 +1,12 @@
+let registerView;
+function showBorrowerRegister() {
+  if (!state.admin) return;
+  if (!registerView) initPortal();
+  document.body.classList.add('show-register');
+  registerView.load();
+  window.scrollTo(0,0);
+}
+
 function initPortal() {
   const $ = id => document.getElementById(id);
   const icon = name => '<svg class="pc-icon" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -6,9 +15,14 @@ function initPortal() {
   const form = $('lookupForm'), input = form.elements.query;
   if (matchMedia('(max-width:570px)').matches) input.placeholder = 'เลขทรัพย์สิน / รหัสเครื่อง';
   const size = 8;
-  let rows = [], grade = '', status = 'all', page = 0, selected, loaded = false, serial = 0;
+  let rows = [], shown = [], grade = '', status = 'all', page = 0, selected, loaded = false, serial = 0, generation = 0;
   const badge = s => '<span class="pc-badge '+s+'">'+labels[s]+'</span>';
   $('signIn').onclick = openLoginModal;
+  $('registerLogout').onclick = logout;
+  $('manageLoans').onclick = () => {
+    document.body.classList.remove('show-register');
+    window.scrollTo(0,0);
+  };
   $('myLoans').onclick = () => $('personalDialog').showModal();
   $('loginModal').onclose = () => $('password').value = '';
   document.querySelectorAll('#portal [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
@@ -16,13 +30,16 @@ function initPortal() {
   function detail(row, message) {
     $('pcDetail').innerHTML = '<div class="pc-bar">'+icon('monitor')+'<h2>รายละเอียดเครื่อง</h2></div>' +
       (row ? '<div class="pc-number"><div><small>เลขทรัพย์สิน</small><strong>'+escapeHtml(row.no || 'ไม่ระบุ')+'</strong></div>'+badge(row.status)+'</div>' +
-      '<div class="pc-bar pc-info"><small>ระดับชั้นผู้ยืม</small><b>'+escapeHtml(row.grade || '–')+'</b></div>'
+      '<div class="pc-bar pc-info"><small>ระดับชั้นผู้ยืม</small><b>'+escapeHtml(row.room || row.grade || '–')+'</b></div>' +
+      (row.name ? '<div class="pc-holder"><small>ผู้ยืมปัจจุบัน</small><b>'+escapeHtml(row.name)+'</b>'+(row.id ? ' · '+escapeHtml(String(row.id)) : '')+'</div>' : '')
       : '<p class="pc-empty">'+escapeHtml(message || 'ไม่พบเครื่องตามเงื่อนไข')+'</p>');
   }
   function render() {
     const q = input.value.trim();
-    const filtered = rows.filter(r => (!grade || r.grade === grade) && (status === 'all' || r.status === status) && r.no.includes(q));
-    const start = page*size, shown = filtered.slice(start,start+size);
+    const filtered = rows.filter(r => (!grade || r.grade === grade) && (status === 'all' || r.status === status) &&
+      [r.no,r.name,r.id,r.key].some(value => value != null && normalizeSearch(value).includes(normalizeSearch(q))));
+    const start = page*size;
+    shown = filtered.slice(start,start+size);
     if (!shown.includes(selected)) selected = shown[0];
     $('pcTotals').innerHTML = ['all','loan','free','repair'].map((s,i) =>
       '<button class="'+s+'" data-status="'+s+'" aria-pressed="'+(status===s)+'">'+icon(['laptop','users','circle-check','wrench'][i])+
@@ -31,9 +48,12 @@ function initPortal() {
     const counts = grades.map(g => rows.filter(r => r.grade===g).length);
     $('pcChart').innerHTML = grades.map((g,i) => '<button data-grade="'+g+'" aria-pressed="'+(grade===g)+'"><span>'+g+'</span><i><em style="width:'+counts[i]*100/Math.max(1,...counts)+'%"></em></i><b>'+(loaded?counts[i]:'…')+'</b></button>').join('');
     $('pcCount').textContent = loaded ? filtered.length+' เครื่อง' : '';
-    $('pcList').innerHTML = '<div class="pc-row pc-head"><span>เลขทรัพย์สิน</span><span>ระดับชั้น</span><span>สถานะ</span></div>' +
-      shown.map((r,i) => '<button class="pc-row" data-index="'+i+'" aria-pressed="'+(selected===r)+'"><b>'+escapeHtml(r.no||'–')+'</b><span>'+escapeHtml(r.grade||'–')+'</span>'+badge(r.status)+icon('chevron-right')+'</button>').join('') +
-      (shown.length ? '' : '<p class="pc-empty">'+(!loaded ? $('pcTime').textContent : /\D/.test(q) ? 'กดค้นหาเพื่อตรวจรหัสเครื่องเต็ม' : 'ไม่พบเครื่องตามเงื่อนไข')+'</p>');
+    const privateView = document.body.classList.contains('show-register');
+    $('pcList').innerHTML = '<div class="pc-row pc-head"><span>เลขทรัพย์สิน</span>'+(privateView ? '<span class="pc-name">ชื่อผู้ยืม</span>' : '')+'<span>ระดับชั้น</span><span>สถานะ</span></div>' +
+      shown.map((r,i) => '<button class="pc-row" data-index="'+i+'" aria-pressed="'+(selected===r)+'"><b>'+escapeHtml(r.no||'–')+'</b>' +
+        (privateView ? '<span class="pc-name">'+escapeHtml(r.name||'–')+'</span>' : '')+
+        '<span>'+escapeHtml(r.room||r.grade||'–')+'</span>'+badge(r.status)+icon('chevron-right')+'</button>').join('') +
+      (shown.length ? '' : '<p class="pc-empty">'+(!loaded ? $('pcTime').textContent : !privateView && /\D/.test(q) ? 'กดค้นหาเพื่อตรวจรหัสเครื่องเต็ม' : 'ไม่พบเครื่องตามเงื่อนไข')+'</p>');
     $('pcPage').textContent = filtered.length ? (start+1)+'–'+(start+shown.length)+' จาก '+filtered.length : '';
     $('pcPrev').disabled = !page;
     $('pcNext').disabled = start+size >= filtered.length;
@@ -55,7 +75,7 @@ function initPortal() {
       serial++;
       $('pcList').querySelectorAll('button').forEach(row => row.setAttribute('aria-pressed',row===b));
       const n = Number(b.dataset.index);
-      selected = rows.filter(r => (!grade||r.grade===grade) && (status==='all'||r.status===status) && r.no.includes(input.value.trim()))[page*size+n];
+      selected = shown[n];
       detail(selected); reveal();
     }
   });
@@ -65,6 +85,7 @@ function initPortal() {
   form.onsubmit = async e => {
     e.preventDefault();
     const query = input.value.trim();
+    if (state.admin) { resetPage(); reveal(); return; }
     if (!query) { resetPage(); return; }
     if (rows.some(r=>r.no===query)) {
       input.oninput();
@@ -88,21 +109,49 @@ function initPortal() {
     if (token===serial) reveal();
   };
   async function load() {
+    const version = ++generation;
     $('pcRefresh').disabled = true;
     $('pcTime').textContent = 'กำลังโหลดข้อมูล...';
     if (!loaded) render();
     try {
-      const report = await api('publicInventory');
+      const report = state.admin ? await privateInventory() : await api('publicInventory');
+      if (version !== generation) return;
       rows = report.rows.sort((a,b)=>Number(a.no||Infinity)-Number(b.no||Infinity));
       loaded = true;
-      $('pcTime').textContent = 'อัปเดต '+report.time.slice(11,16)+' น.';
+      $('pcTime').textContent = 'อัปเดต '+report.time.slice(-8,-3)+' น.';
     } catch (error) {
+      if (version !== generation) return;
       $('pcTime').textContent = loaded ? 'ข้อมูลเดิม · รีเฟรชไม่สำเร็จ' : 'โหลดไม่สำเร็จ กรุณารีเฟรช';
     } finally {
-      $('pcRefresh').disabled = false;
-      resetPage();
+      if (version === generation) {
+        $('pcRefresh').disabled = false;
+        resetPage();
+      }
     }
   }
   $('pcRefresh').onclick = load;
-  load();
+  async function privateInventory() {
+    const tables = await fetchRegisterTables();
+    const rows = tables.devices.map(d => {
+      const asset = String(d.asset_no || '');
+      const room = String(d.grade_level || '');
+      return {
+        no: asset.match(/(\d+)-?\/\d{4}$/)?.[1] || asset,
+        grade:room.split('/')[0], room, key:d.device_key, name:d.full_name, id:d.borrower_id,
+        status:({ถูกยืม:'loan',กำลังยืม:'loan',ว่าง:'free',ส่งซ่อม:'repair'})[d.device_status] || 'unknown'
+      };
+    });
+    input.placeholder = 'เลขทรัพย์สิน / ชื่อผู้ยืม / รหัส';
+    return {rows,time:new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Bangkok'})};
+  }
+  registerView = {load() {
+    grade = '';
+    status = 'all';
+    input.value = '';
+    rows = [];
+    loaded = false;
+    resetPage();
+    return load();
+  }};
+  if (!state.admin) load();
 }

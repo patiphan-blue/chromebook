@@ -18,7 +18,7 @@
 <body class="text-stone-950 locked">
   <style>
     body.locked .school-canvas, body.locked #phoneNav, body.locked .skip-link {display:none!important}
-    body:not(.locked) #portal {display:none}
+    body:not(.locked):not(.show-register) #portal,body.show-register .school-canvas,body.show-register #phoneNav {display:none!important}
     #toast {z-index:10000}
   </style>
   <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหาหลัก</a>
@@ -70,6 +70,7 @@
           <p>ติดตามสถานะเครื่องของโรงเรียนปายวิทยาคาร แยกนักเรียน ครู เครื่องว่าง และรายการคืนแล้วในหน้าเดียว</p>
         </div>
         <div class="hero-actions">
+          <button type="button" id="showRegister" class="btn-primary">ทะเบียนผู้ยืมรายเครื่อง</button>
           <button class="btn-primary" type="button" data-scroll-target="tableSection" data-history>ค้นประวัติยืมคืน</button>
           <button class="btn-secondary" type="button" data-scroll-target="tableSection">ดูตารางติดตาม</button>
           <button class="btn-ghost" type="button" data-scroll-target="adminPanel">เครื่องมือแอดมิน</button>
@@ -573,7 +574,7 @@
     </main>
   </div>
 
-  <link rel="stylesheet" href="portal.css?v=1">
+  <link rel="stylesheet" href="portal.css?v=red2">
   <svg aria-hidden="true" style="display:none"><symbol id="i-laptop" viewBox="0 0 24 24"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" />
   <path d="M20.054 15.987H3.946" /></symbol>
 <symbol id="i-log-in" viewBox="0 0 24 24"><path d="m10 17 5-5-5-5" />
@@ -607,8 +608,10 @@
   <line x1="12" x2="12" y1="17" y2="21" /></symbol></svg>
   <div id="portal">
     <header><div class="pc-wrap pc-bar">
-      <img src="icon-192.png" alt="" width="44" height="44">
-      <div><b>Chromebook</b><small>โรงเรียนปายวิทยาคาร</small></div>
+      <img src="pai-crest.jpg" alt="ตราโรงเรียนปายวิทยาคาร" width="76" height="76">
+      <div><b>โรงเรียนปายวิทยาคาร</b><small>Chromebook / Device Center</small></div>
+      <button id="manageLoans">เครื่องมือแอดมิน</button>
+      <button id="registerLogout">ออกจากระบบ</button>
       <button id="myLoans"><svg aria-hidden="true" class="pc-icon"><use href="#i-history"/></svg>ประวัติของฉัน</button>
       <button id="signIn"><svg aria-hidden="true" class="pc-icon"><use href="#i-log-in"/></svg>เข้าสู่ระบบ</button>
     </div></header>
@@ -656,7 +659,7 @@
         <button class="btn-primary w-full" type="submit">เข้าสู่ระบบ</button>
       </form>
     </dialog>
-    <script src="portal.js?v=1"></script>
+    <script src="portal.js?v=red2"></script>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
@@ -714,7 +717,7 @@
     <form method="dialog"><button class="btn-primary">ปิด</button></form>
   </dialog>
   <script src="./mobile.js?v=private"></script>
-  <script src="app.js?v=portal-1"></script>
+  <script src="app.js?v=red2"></script>
   <script src="term-audit.js?v=20261110-teacher-audit"></script>
 </body>
 </html>

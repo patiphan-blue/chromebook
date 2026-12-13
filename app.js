@@ -49,9 +49,11 @@ document.addEventListener('DOMContentLoaded', () => {
   renderAuthState();
   hydrateDashboardFromCache();
   loadPublicDashboard();
+  showBorrowerRegister();
 });
 
 function bindEvents() {
+  document.getElementById('showRegister').onclick = showBorrowerRegister;
   bindLoanLookup();
   document.getElementById('publicRefreshBtn').addEventListener('click', loadPublicDashboard);
   document.getElementById('mobileRefreshBtn').addEventListener('click', loadPublicDashboard);
@@ -326,6 +328,7 @@ async function onLogin(event) {
     loadPublicDashboard();
     closeLoginModal();
     renderAuthState();
+    showBorrowerRegister();
     window.scrollTo(0, 0);
     toast('เข้าสู่ระบบสำเร็จ');
   } catch (error) {
@@ -474,9 +477,15 @@ function cacheDashboardSnapshot(dashboard, dashboardTables) {
   }
 }
 
+let registerRequest;
+function fetchRegisterTables() {
+  if (!registerRequest) registerRequest = api('dashboardTables').finally(() => { registerRequest = null; });
+  return registerRequest;
+}
+
 async function loadDashboardTablesInBackground(loadToken, dashboard, availableDevices) {
   try {
-    const tables = await api('dashboardTables');
+    const tables = await fetchRegisterTables();
     if (loadToken !== state.dashboardLoadToken) return;
     const status = document.getElementById('inventoryStatus');
     const issues = tables.issues;

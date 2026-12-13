@@ -1,4 +1,4 @@
-#portal{color:#202633;background:#f6f7fa;min-height:100dvh;font-size:15px;line-height:1.5;--edge:#e2e5ea;--red:#b71c22}
+#portal{color:#202633;background:#f7f6f7;min-height:100dvh;font-size:15px;line-height:1.5;--edge:#e6e3e5;--red:#910f23}
 #portal *{letter-spacing:0}
 #portal .pc-icon{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .pc-wrap{width:min(1200px,94%);margin:auto}
@@ -95,4 +95,54 @@
 #portal #myLoans{order:4;width:100%;background:#f6f7fa}
 #portal #signIn{margin-left:auto}
 #portal .pc-title{flex-wrap:wrap}
+}
+body:not(.show-register) #portal :is(#manageLoans,#registerLogout),
+.show-register #portal :is(#signIn,#myLoans){display:none}
+#portal header{background:#710e20;color:white;border:0}
+#portal header img{border-radius:50%;background:white}
+#portal header small{color:#f6d9dd}
+#portal #myLoans:hover,#portal #manageLoans:hover{background:#ffffff19}
+#portal #manageLoans{margin-left:auto;padding:0 10px}
+#portal #signIn,#portal #registerLogout{background:white;color:#790f20;padding:0 16px}
+#portal #signIn:hover,#portal #registerLogout:hover{background:#fff1f3}
+#portal #pcTotals{gap:0;border-radius:8px;overflow:hidden;background:#811126}
+#portal #pcTotals button{border:none;border-radius:0;color:white;background:none;box-shadow:none;flex-direction:row-reverse;justify-content:space-between;border-right:1px solid #ffffff30}
+#portal #pcTotals strong{color:white;font-variant-numeric:tabular-nums}
+#portal #pcTotals button[aria-pressed=true]{background:#ae1932}
+#portal #pcTotals button:hover{background:#9c152b}
+#portal #pcChart button:nth-child(3) em{background:#7289d4}
+#portal #pcChart button:nth-child(4) em{background:#ac1936}
+#portal #pcChart button:nth-child(5) em{background:#128376}
+#portal #pcChart button:nth-child(6) em{background:#d98a30}
+#portal #pcChart button:nth-child(7) em{background:#9562aa}
+.pc-holder{grid-column:1/-1;border-top:1px solid var(--edge);margin-top:14px;padding-top:10px;overflow-wrap:anywhere}
+.pc-name{overflow-wrap:anywhere}
+.show-register #portal #pcList .pc-row{grid-template-columns:100px minmax(0,1fr) 80px 92px 16px}
+@media(min-width:841px){
+  #portal .pc-wrap{width:92%;max-width:1240px}
+  #portal header .pc-bar{min-height:96px}
+  #portal header b{font-size:23px;line-height:1.45}
+  #portal #pcTotals button{padding:21px 24px}
+  #portal #pcTotals strong{font-size:44px}
+  #portal .pc-layout{grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr)}
+  #portal #pcDetail{display:grid;grid-template-columns:1.2fr 1fr;align-items:center}
+  #portal #pcDetail>.pc-bar:first-child{grid-column:1/-1}
+  #portal .pc-number{margin-bottom:0;min-width:0;flex-wrap:wrap}
+  #portal .pc-number strong{font-size:37px}
+  #portal .pc-info{margin:20px 0 0 18px;border:0;display:block;border-left:1px solid #ddd;padding:0 0 0 16px}
+  #portal .pc-info b{font-size:27px}
+  #portal #pcChart i{height:12px}
+}
+@media(max-width:840px){
+  #portal header img{width:54px;height:54px}
+  #portal #myLoans{background:#ffffff13}
+  #portal #pcTotals button{border-bottom:1px solid #ffffff30}
+  #portal #pcTotals strong{font-size:28px}
+}
+@media(max-width:640px){
+  .show-register #portal #pcList .pc-row{grid-template-columns:1fr .8fr 1fr 14px;row-gap:3px}
+  .show-register .pc-name{grid-row:2;grid-column:1/-1}
+  .show-register .pc-head .pc-name{display:none}
+  #portal #manageLoans{order:4;width:100%;background:#ffffff14}
+  #portal #registerLogout{margin-left:auto}
 }
