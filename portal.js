@@ -66,7 +66,7 @@ function initPortal() {
     const counts = grades.map(g => rows.filter(r => r.grade===g).length);
     $('pcChart').innerHTML = grades.map((g,i) => '<button data-grade="'+g+'" aria-pressed="'+(grade===g)+'"><span>'+g+'</span><i><em style="width:'+counts[i]*100/Math.max(1,...counts)+'%"></em></i><b>'+(loaded?counts[i]:'…')+'</b></button>').join('');
     $('pcCount').textContent = loaded ? filtered.length+' เครื่อง' : '';
-    const privateView = document.body.classList.contains('show-register') || $('pcList').classList.contains('with-names');
+    const privateView = document.body.classList.contains('show-register');
     $('pcList').innerHTML = '<div class="pc-row pc-head"><span>เลขทรัพย์สิน</span>'+(privateView ? '<span class="pc-name">ชื่อผู้ยืม</span>' : '')+'<span>ระดับชั้น</span><span>สถานะ</span></div>' +
       shown.map((r,i) => '<button class="pc-row" data-index="'+i+'" aria-pressed="'+(selected===r)+'"><b>'+escapeHtml(r.no||'–')+'</b>' +
         (privateView ? '<span class="pc-name">'+escapeHtml(r.name||'–')+'</span>' : '')+
@@ -110,33 +110,19 @@ function initPortal() {
   form.onsubmit = async e => {
     e.preventDefault();
     const query = input.value.trim();
-    if (state.admin || rows.some(r => r.key && normalizeSearch(r.key) === normalizeSearch(query))) {
-      resetPage(); reveal(); return;
-    }
-    if (!query) { resetPage(); return; }
-    if (rows.some(r=>r.name && normalizeSearch(r.name).includes(normalizeSearch(query)))) {
-      input.oninput();
-      if (shown.length === 1) reveal();
-      return;
-    }
-    if (rows.some(r=>r.no===query)) {
-      input.oninput();
-      if (rows.filter(r=>r.no===query).length === 1) reveal();
-      return;
-    }
+    if (state.admin || !query) { resetPage(); reveal(); return; }
     const token = ++serial;
     detail(null,'กำลังตรวจสอบ...');
     try {
-      const result = await api('lookupLoan',{query,resolveAsset:true});
-      if (token !== serial) return;
+      const result = await api('lookupLoan',{query,details:true});
+      if (token !== serial || state.admin) return;
+      if (!result.key || !Object.hasOwn(labels,result.status)) throw Error('ไม่พบรายละเอียดเครื่อง');
       if (result.no) {
         input.value = result.no;
-        input.oninput();
-        reveal();
-        return;
+        grade = ''; status = 'all'; page = 0; selected = null;
+        render();
       }
-      const state = {ถูกยืม:'loan',กำลังยืม:'loan',ว่าง:'free',ส่งซ่อม:'repair'}[result.status] || 'unknown';
-      detail({no:query,status:state});
+      detail(result);
     } catch(err) { if (token===serial) detail(null,err.message); }
     if (token===serial) reveal();
   };
@@ -160,8 +146,6 @@ function initPortal() {
     try {
       const report = state.admin ? await privateInventory() : await api('publicInventory');
       if (version !== generation) return;
-      $('pcList').classList.toggle('with-names', !!report.showNames);
-      if (report.showNames) input.placeholder = 'เลขทรัพย์สิน / ชื่อผู้ยืม / รหัสเครื่อง';
       rows = report.rows.sort((a,b)=>Number(a.no||Infinity)-Number(b.no||Infinity));
       if (!admin) {
         try {

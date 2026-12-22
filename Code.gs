@@ -248,51 +248,82 @@ function inventoryColumns_(sheetName, width, fields) {
 
 function publicInventory_() {
   const cache = CacheService.getScriptCache();
-  const publish = PropertiesService.getScriptProperties().getProperty('PUBLIC_BORROWER_NAMES') === 'true';
-  const cached = !publish && cache.get('publicInventory_v2');
+  const cached = cache.get('publicInventory_v2');
   if (cached) return JSON.parse(cached);
-  const grades = new Map(inventoryColumns_(SHEETS.STUDENTS, publish ? 8 : 3,
-    publish ? ['student_id','grade_level','full_name'] : ['student_id','grade_level'])
-    .map(s => [String(s.student_id).trim(), s]));
-  const teachers = publish ? new Map(inventoryColumns_(SHEETS.TEACHERS, 3, ['teacher_id','full_name'])
-    .map(t => [String(t.teacher_id).trim(), t])) : null;
+  const grades = new Map(inventoryColumns_(SHEETS.STUDENTS, 3, ['student_id','grade_level']).map(s => [
+    String(s.student_id).trim(), getGradePrefix(s.grade_level)
+  ]));
   const active = new Map();
-  for (const t of inventoryColumns_(SHEETS.TRANSACTIONS, 10, ['borrower_type','borrower_id','student_id','teacher_id','device_key','status','borrower_name','borrow_date'])) {
+  for (const t of inventoryColumns_(SHEETS.TRANSACTIONS, 10, ['borrower_type','borrower_id','student_id','teacher_id','device_key','status'])) {
     if (isBorrowingStatus(t.status)) active.set(String(t.device_key).trim(), t);
   }
   const rows = inventoryColumns_(SHEETS.CHROMEBOOKS, 3, ['device_key','asset_no','device_status']).map(d => {
     const tx = active.get(String(d.device_key).trim());
-    const teacher = tx && getTransactionBorrowerType(tx) === 'teacher';
-    const student = tx && !teacher && grades.get(String(tx.student_id || tx.borrower_id).trim());
-    const grade = teacher ? 'ครู' : student && getGradePrefix(student.grade_level);
-    const details = publish ? {key: String(d.device_key || '').trim()} : {};
-    if (publish && tx) {
-      const person = teacher ? teachers.get(String(tx.teacher_id || tx.borrower_id).trim()) : student;
-      details.name = String(person?.full_name || tx.borrower_name || '').trim();
-      details.room = teacher ? 'ครู' : student?.grade_level || '';
-      details.active = true;
-      details.start = tx.borrow_date instanceof Date ? formatDate(tx.borrow_date) : tx.borrow_date || '';
-    }
+    const grade = tx && getTransactionBorrowerType(tx) === 'teacher' ? 'ครู'
+      : tx && grades.get(String(tx.student_id || tx.borrower_id).trim());
     const asset = normalizeAssetNo(d.asset_no);
     const number = asset.match(/(\d+)-?\/\d{4}$/);
     const status = normalizeDeviceStatus(d.device_status);
     return {
-      ...details,
       no: number ? number[1] : /^\d+$/.test(asset) ? asset : '',
       grade: grade && /^(ม\.?[1-6]|ครู)$/.test(grade) ? grade.replace(/^ม\.?/, 'ม.') : '',
       status: status === STATUS.REPAIR ? 'repair' : tx || [STATUS.BORROWED_DEVICE, STATUS.BORROWING].includes(status)
         ? 'loan' : status === STATUS.AVAILABLE ? 'free' : 'unknown'
     };
   });
-  if (publish) return {rows, time:nowText(), showNames:true};
   const report = {rows, time:nowText()};
   cache.put('publicInventory_v2', JSON.stringify(report), 120);
   return report;
 }
 
+function singleDeviceDetails_(device) {
+  const key = String(device.device_key || '').trim();
+  if (!key) throw Error('ไม่พบรหัสเครื่อง');
+  const transactions = getRows(SHEETS.TRANSACTIONS).filter(t => String(t.device_key).trim() === key);
+  const active = transactions.filter(t => isBorrowingStatus(t.status));
+  if (active.length > 1) throw Error('มีรายการยืมซ้ำ กรุณาติดต่อผู้ดูแล');
+  const tx = active[0];
+  const last = transactions.reverse().find(t => t.status === STATUS.RETURNED);
+  const status = normalizeDeviceStatus(device.device_status);
+  const asset = String(device.asset_no || '');
+  const short = normalizeAssetNo(asset).match(/(\d+)-?\/\d{4}$/);
+  const result = {
+    key, asset, no: short ? short[1] : asset,
+    status: status === STATUS.REPAIR ? 'repair' : tx ? 'loan' : status === STATUS.AVAILABLE ? 'free' : 'unknown',
+    active: !!tx, start: tx ? tx.borrow_date : last?.borrow_date || '', end: tx ? '' : last?.return_date || ''
+  };
+  if (tx) {
+    const teacher = getTransactionBorrowerType(tx) === 'teacher';
+    const id = teacher ? tx.teacher_id || tx.borrower_id : tx.student_id || tx.borrower_id;
+    const field = teacher ? 'teacher_id' : 'student_id';
+    const person = id && inventoryColumns_(teacher ? SHEETS.TEACHERS : SHEETS.STUDENTS,
+      teacher ? 3 : 8, teacher ? [field,'full_name'] : [field,'full_name','grade_level'])
+      .find(p => String(p[field]).trim() === String(id).trim());
+    result.name = person?.full_name || tx.borrower_name || '';
+    result.room = teacher ? 'ครู' : person?.grade_level || '';
+  }
+  return result;
+}
+
+// Anonymous requests share a short, script-wide quota.
+function limitDeviceLookup_() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1500)) throw Error('ระบบไม่ว่าง กรุณาลองใหม่');
+  try {
+    const cache = CacheService.getScriptCache();
+    const bucket = 'deviceLookup:' + Math.floor(Date.now() / 60000);
+    const count = Number(cache.get(bucket) || 0);
+    if (count >= 30) throw Error('ค้นหาหลายครั้งเกินไป กรุณาลองใหม่ในอีกหนึ่งนาที');
+    cache.put(bucket, String(count + 1), 65);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function lookupLoan_(data) {
   const q = normalizeAssetNo(data.query);
   if (!q || q.length > 120) throw Error('กรุณาตรวจสอบคำค้น');
+  if (!data.personal && data.details === true) limitDeviceLookup_();
   const devices = getRows(SHEETS.CHROMEBOOKS);
   if (!data.personal) {
     const matches = devices.filter(d => {
@@ -301,6 +332,7 @@ function lookupLoan_(data) {
       return normalizeAssetNo(d.device_key) === q || asset === q || (short && short[1] === q);
     });
     if (matches.length !== 1) throw Error('ไม่พบเครื่องหรือเลขซ้ำ ลองใช้รหัสเครื่องเต็ม');
+    if (data.details === true) return singleDeviceDetails_(matches[0]);
     if (data.resolveAsset === true) {
       const match = normalizeAssetNo(matches[0].asset_no).match(/(\d+)-?\/\d{4}$/);
       if (match) return {no:match[1]};
