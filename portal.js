@@ -117,24 +117,46 @@ function initPortal() {
     if (state.admin || !query) { resetPage(); reveal(); return; }
     return lookupDevice(query, false);
   };
+  // Only retain explicit lookups, in this page's memory, until refresh or expiry.
+  const recentDevices = new Map();
   async function lookupDevice(query, fromList) {
     const token = ++serial;
-    detail(null,fromList ? 'กำลังโหลดรายละเอียดเครื่อง ' + query + '...' : 'กำลังตรวจสอบ...');
-    reveal();
+    let entry = recentDevices.get(query);
+    if (!entry) {
+      entry = { request: api('lookupLoan',{query,details:true}) };
+      recentDevices.set(query, entry);
+      setTimeout(() => {
+        if (recentDevices.get(query) === entry) recentDevices.delete(query);
+      }, 60000);
+    }
+    if (!entry.result) {
+      if (fromList) {
+        detail(selected);
+        $('pcDetail').insertAdjacentHTML('beforeend',
+          '<div class="pc-preview" role="status" aria-label="กำลังโหลดรายละเอียด">' +
+          '<i class="pc-skeleton"></i>'.repeat(3) + '</div>');
+      } else detail(null,'กำลังตรวจสอบ...');
+      reveal();
+    }
     try {
-      const result = await api('lookupLoan',{query,details:true});
-      if (token !== serial || state.admin) return;
+      const result = entry.result || await entry.request;
       if (!result.key || !Object.hasOwn(labels,result.status)) throw Error('ไม่พบรายละเอียดเครื่อง');
+      entry.result = result;
+      if (token !== serial || state.admin) return;
       if (!fromList && result.no) {
         input.value = result.no;
         grade = ''; status = 'all'; page = 0; selected = null;
         render();
       }
       detail(result);
-    } catch(err) { if (token===serial) detail(null,err.message); }
+    } catch(err) {
+      if (recentDevices.get(query) === entry) recentDevices.delete(query);
+      if (token===serial) detail(null,err.message);
+    }
     if (token===serial) reveal();
   }
   async function load() {
+    recentDevices.clear();
     const version = ++generation;
     const initialSerial = ++serial;
     const admin = !!state.admin;
