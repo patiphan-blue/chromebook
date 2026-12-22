@@ -52,7 +52,7 @@ function initPortal() {
       (row.name ? '<div class="pc-holder"><small>ผู้ยืมปัจจุบัน</small><b>'+escapeHtml(row.name)+'</b>'+(row.id ? ' · '+escapeHtml(String(row.id)) : '')+'</div>' : '') + loanDetails(row)
       : '<p class="pc-empty">'+escapeHtml(message || 'ไม่พบเครื่องตามเงื่อนไข')+'</p>');
   }
-  function render() {
+  function render(keepDetail = false) {
     const q = input.value.trim();
     const filtered = rows.filter(r => (!grade || r.grade === grade) && (status === 'all' || r.status === status) &&
       [r.no,r.name,r.id,r.key].some(value => value != null && normalizeSearch(value).includes(normalizeSearch(q))));
@@ -75,7 +75,7 @@ function initPortal() {
     $('pcPage').textContent = filtered.length ? (start+1)+'–'+(start+shown.length)+' จาก '+filtered.length : '';
     $('pcPrev').disabled = !page;
     $('pcNext').disabled = start+size >= filtered.length;
-    detail(selected, loaded ? '' : $('pcTime').textContent);
+    if (!keepDetail) detail(selected, loaded ? '' : $('pcTime').textContent);
     const waiting = !loaded && $('pcRefresh').disabled;
     $('portal').setAttribute('aria-busy', String(waiting));
     if (waiting) {
@@ -101,23 +101,31 @@ function initPortal() {
       $('pcList').querySelectorAll('button').forEach(row => row.setAttribute('aria-pressed',row===b));
       const n = Number(b.dataset.index);
       selected = shown[n];
+      if (!state.admin && selected.no) {
+        lookupDevice(String(selected.no), true);
+        return;
+      }
       detail(selected); reveal();
     }
   });
   $('pcPrev').onclick = () => {serial++;page--;render();};
   $('pcNext').onclick = () => {serial++;page++;render();};
   input.oninput = () => { grade='';status='all';resetPage(); };
-  form.onsubmit = async e => {
+  form.onsubmit = e => {
     e.preventDefault();
     const query = input.value.trim();
     if (state.admin || !query) { resetPage(); reveal(); return; }
+    return lookupDevice(query, false);
+  };
+  async function lookupDevice(query, fromList) {
     const token = ++serial;
-    detail(null,'กำลังตรวจสอบ...');
+    detail(null,fromList ? 'กำลังโหลดรายละเอียดเครื่อง ' + query + '...' : 'กำลังตรวจสอบ...');
+    reveal();
     try {
       const result = await api('lookupLoan',{query,details:true});
       if (token !== serial || state.admin) return;
       if (!result.key || !Object.hasOwn(labels,result.status)) throw Error('ไม่พบรายละเอียดเครื่อง');
-      if (result.no) {
+      if (!fromList && result.no) {
         input.value = result.no;
         grade = ''; status = 'all'; page = 0; selected = null;
         render();
@@ -125,9 +133,10 @@ function initPortal() {
       detail(result);
     } catch(err) { if (token===serial) detail(null,err.message); }
     if (token===serial) reveal();
-  };
+  }
   async function load() {
     const version = ++generation;
+    const initialSerial = ++serial;
     const admin = !!state.admin;
     $('pcRefresh').disabled = true;
     $('pcTime').textContent = 'กำลังโหลดข้อมูล...';
@@ -160,7 +169,11 @@ function initPortal() {
     } finally {
       if (version === generation) {
         $('pcRefresh').disabled = false;
-        resetPage();
+        if (!admin && serial !== initialSerial) {
+          const no = selected?.no;
+          selected = no ? rows.find(r => r.no === no) : null;
+          render(true);
+        } else resetPage();
       }
     }
   }
