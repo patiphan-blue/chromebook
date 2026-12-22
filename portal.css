@@ -140,7 +140,7 @@ body:not(.show-register) #portal :is(#manageLoans,#registerLogout),
 #portal #pcChart button:nth-child(7) em{background:#9562aa}
 .pc-holder{grid-column:1/-1;border-top:1px solid var(--edge);margin-top:14px;padding-top:10px;overflow-wrap:anywhere}
 .pc-name{overflow-wrap:anywhere}
-.show-register #portal #pcList .pc-row{grid-template-columns:100px minmax(0,1fr) 80px 92px 16px}
+#portal #pcList:is(.show-register *, .with-names) .pc-row{grid-template-columns:100px minmax(0,1fr) 80px 92px 16px}
 @media(min-width:841px){
   #portal .pc-wrap{width:92%;max-width:1240px}
   #portal header .pc-bar{min-height:96px}
@@ -163,9 +163,9 @@ body:not(.show-register) #portal :is(#manageLoans,#registerLogout),
   #portal #pcTotals strong{font-size:28px}
 }
 @media(max-width:640px){
-  .show-register #portal #pcList .pc-row{grid-template-columns:1fr .8fr 1fr 14px;row-gap:3px}
-  .show-register .pc-name{grid-row:2;grid-column:1/-1}
-  .show-register .pc-head .pc-name{display:none}
+  #portal #pcList:is(.show-register *, .with-names) .pc-row{grid-template-columns:1fr .8fr 1fr 14px;row-gap:3px}
+  :is(.show-register, .with-names) .pc-name{grid-row:2;grid-column:1/-1}
+  :is(.show-register, .with-names) .pc-head .pc-name{display:none}
   #portal #manageLoans{order:4;width:100%;background:#ffffff14}
   #portal #registerLogout{margin-left:auto}
 }

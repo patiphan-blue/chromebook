@@ -34,10 +34,10 @@ function initPortal() {
   document.querySelectorAll('#portal [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
   function loanDetails(row) {
-    if (!state.admin || !row.key) return '';
+    if (!row.key) return '';
     const fields = [
       ['ซีเรียลนัมเบอร์ / รหัสเครื่อง',row.key],
-      ['เลขทรัพย์สินเต็ม',row.asset],
+      ...(row.asset ? [['เลขทรัพย์สินเต็ม',row.asset]] : []),
       [row.active ? 'วันที่ยืม' : 'วันที่ยืมล่าสุด',row.start || '–'],
       ['วันที่คืน',row.active ? 'ยังไม่คืน' : row.end || '–']
     ];
@@ -66,7 +66,7 @@ function initPortal() {
     const counts = grades.map(g => rows.filter(r => r.grade===g).length);
     $('pcChart').innerHTML = grades.map((g,i) => '<button data-grade="'+g+'" aria-pressed="'+(grade===g)+'"><span>'+g+'</span><i><em style="width:'+counts[i]*100/Math.max(1,...counts)+'%"></em></i><b>'+(loaded?counts[i]:'…')+'</b></button>').join('');
     $('pcCount').textContent = loaded ? filtered.length+' เครื่อง' : '';
-    const privateView = document.body.classList.contains('show-register');
+    const privateView = document.body.classList.contains('show-register') || $('pcList').classList.contains('with-names');
     $('pcList').innerHTML = '<div class="pc-row pc-head"><span>เลขทรัพย์สิน</span>'+(privateView ? '<span class="pc-name">ชื่อผู้ยืม</span>' : '')+'<span>ระดับชั้น</span><span>สถานะ</span></div>' +
       shown.map((r,i) => '<button class="pc-row" data-index="'+i+'" aria-pressed="'+(selected===r)+'"><b>'+escapeHtml(r.no||'–')+'</b>' +
         (privateView ? '<span class="pc-name">'+escapeHtml(r.name||'–')+'</span>' : '')+
@@ -110,8 +110,15 @@ function initPortal() {
   form.onsubmit = async e => {
     e.preventDefault();
     const query = input.value.trim();
-    if (state.admin) { resetPage(); reveal(); return; }
+    if (state.admin || rows.some(r => r.key && normalizeSearch(r.key) === normalizeSearch(query))) {
+      resetPage(); reveal(); return;
+    }
     if (!query) { resetPage(); return; }
+    if (rows.some(r=>r.name && normalizeSearch(r.name).includes(normalizeSearch(query)))) {
+      input.oninput();
+      if (shown.length === 1) reveal();
+      return;
+    }
     if (rows.some(r=>r.no===query)) {
       input.oninput();
       if (rows.filter(r=>r.no===query).length === 1) reveal();
@@ -153,6 +160,8 @@ function initPortal() {
     try {
       const report = state.admin ? await privateInventory() : await api('publicInventory');
       if (version !== generation) return;
+      $('pcList').classList.toggle('with-names', !!report.showNames);
+      if (report.showNames) input.placeholder = 'เลขทรัพย์สิน / ชื่อผู้ยืม / รหัสเครื่อง';
       rows = report.rows.sort((a,b)=>Number(a.no||Infinity)-Number(b.no||Infinity));
       if (!admin) {
         try {

@@ -248,29 +248,43 @@ function inventoryColumns_(sheetName, width, fields) {
 
 function publicInventory_() {
   const cache = CacheService.getScriptCache();
-  const cached = cache.get('publicInventory_v2');
+  const publish = PropertiesService.getScriptProperties().getProperty('PUBLIC_BORROWER_NAMES') === 'true';
+  const cached = !publish && cache.get('publicInventory_v2');
   if (cached) return JSON.parse(cached);
-  const grades = new Map(inventoryColumns_(SHEETS.STUDENTS, 3, ['student_id','grade_level']).map(s => [
-    String(s.student_id).trim(), getGradePrefix(s.grade_level)
-  ]));
+  const grades = new Map(inventoryColumns_(SHEETS.STUDENTS, publish ? 8 : 3,
+    publish ? ['student_id','grade_level','full_name'] : ['student_id','grade_level'])
+    .map(s => [String(s.student_id).trim(), s]));
+  const teachers = publish ? new Map(inventoryColumns_(SHEETS.TEACHERS, 3, ['teacher_id','full_name'])
+    .map(t => [String(t.teacher_id).trim(), t])) : null;
   const active = new Map();
-  for (const t of inventoryColumns_(SHEETS.TRANSACTIONS, 10, ['borrower_type','borrower_id','student_id','teacher_id','device_key','status'])) {
+  for (const t of inventoryColumns_(SHEETS.TRANSACTIONS, 10, ['borrower_type','borrower_id','student_id','teacher_id','device_key','status','borrower_name','borrow_date'])) {
     if (isBorrowingStatus(t.status)) active.set(String(t.device_key).trim(), t);
   }
   const rows = inventoryColumns_(SHEETS.CHROMEBOOKS, 3, ['device_key','asset_no','device_status']).map(d => {
     const tx = active.get(String(d.device_key).trim());
-    const grade = tx && getTransactionBorrowerType(tx) === 'teacher' ? 'ครู'
-      : tx && grades.get(String(tx.student_id || tx.borrower_id).trim());
+    const teacher = tx && getTransactionBorrowerType(tx) === 'teacher';
+    const student = tx && !teacher && grades.get(String(tx.student_id || tx.borrower_id).trim());
+    const grade = teacher ? 'ครู' : student && getGradePrefix(student.grade_level);
+    const details = publish ? {key: String(d.device_key || '').trim()} : {};
+    if (publish && tx) {
+      const person = teacher ? teachers.get(String(tx.teacher_id || tx.borrower_id).trim()) : student;
+      details.name = String(person?.full_name || tx.borrower_name || '').trim();
+      details.room = teacher ? 'ครู' : student?.grade_level || '';
+      details.active = true;
+      details.start = tx.borrow_date instanceof Date ? formatDate(tx.borrow_date) : tx.borrow_date || '';
+    }
     const asset = normalizeAssetNo(d.asset_no);
     const number = asset.match(/(\d+)-?\/\d{4}$/);
     const status = normalizeDeviceStatus(d.device_status);
     return {
+      ...details,
       no: number ? number[1] : /^\d+$/.test(asset) ? asset : '',
       grade: grade && /^(ม\.?[1-6]|ครู)$/.test(grade) ? grade.replace(/^ม\.?/, 'ม.') : '',
       status: status === STATUS.REPAIR ? 'repair' : tx || [STATUS.BORROWED_DEVICE, STATUS.BORROWING].includes(status)
         ? 'loan' : status === STATUS.AVAILABLE ? 'free' : 'unknown'
     };
   });
+  if (publish) return {rows, time:nowText(), showNames:true};
   const report = {rows, time:nowText()};
   cache.put('publicInventory_v2', JSON.stringify(report), 120);
   return report;
