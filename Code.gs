@@ -114,7 +114,7 @@ function handleRequest(e) {
     const serialized = ['login','assignDevice','bulkAssignDevices','validateBulkLoans','importStudentMaster','importBorrowHistory','importData','createBorrowRequest','updateBorrowRequestStatus'];
     const result = serialized.includes(action) ? withWriteLock_(routes[action]) : routes[action]();
     if (['assignDevice','bulkAssignDevices','bulkReturn','importBulkLoans','importStudentMaster','importBorrowHistory','importData','deviceRepair'].includes(action)) {
-      CacheService.getScriptCache().remove('publicInventory_v2');
+      CacheService.getScriptCache().put('lookupRevision', Utilities.getUuid(), 21600);
     }
     if (action === 'dashboardSummary') delete result.available_devices;
     return jsonResponse({ success: true, data: result });
@@ -246,21 +246,55 @@ function inventoryColumns_(sheetName, width, fields) {
   });
 }
 
-function publicInventory_() {
+// Server only. Never return this snapshot from a route.
+function lookupSnapshot_() {
   const cache = CacheService.getScriptCache();
-  const cached = cache.get('publicInventory_v2');
-  if (cached) return JSON.parse(cached);
-  const grades = new Map(inventoryColumns_(SHEETS.STUDENTS, 3, ['student_id','grade_level']).map(s => [
-    String(s.student_id).trim(), getGradePrefix(s.grade_level)
-  ]));
-  const active = new Map();
-  for (const t of inventoryColumns_(SHEETS.TRANSACTIONS, 10, ['borrower_type','borrower_id','student_id','teacher_id','device_key','status'])) {
-    if (isBorrowingStatus(t.status)) active.set(String(t.device_key).trim(), t);
+  // A read started before a write must not repopulate the new revision.
+  let revision = cache.get('lookupRevision');
+  if (!revision) {
+    revision = Utilities.getUuid();
+    cache.put('lookupRevision', revision, 21600);
   }
-  const rows = inventoryColumns_(SHEETS.CHROMEBOOKS, 3, ['device_key','asset_no','device_status']).map(d => {
-    const tx = active.get(String(d.device_key).trim());
-    const grade = tx && getTransactionBorrowerType(tx) === 'teacher' ? 'ครู'
-      : tx && grades.get(String(tx.student_id || tx.borrower_id).trim());
+  const cacheKey = 'lookupSnapshot:' + revision;
+  const cached = cache.get(cacheKey);
+  if (cached) return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(cached), 'application/x-gzip')).getDataAsString());
+  const students = inventoryColumns_(SHEETS.STUDENTS, 8, ['student_id','grade_level','full_name']);
+  const teachers = inventoryColumns_(SHEETS.TEACHERS, 3, ['teacher_id','full_name']);
+  const transactions = inventoryColumns_(SHEETS.TRANSACTIONS, 10, ['borrower_type','borrower_id','student_id','teacher_id','device_key','status','borrower_name','borrow_date','return_date']);
+  const devices = inventoryColumns_(SHEETS.CHROMEBOOKS, 3, ['device_key','asset_no','device_status']);
+  const people = new Map();
+  students.forEach(p => people.set('student:' + String(p.student_id).trim(), p));
+  teachers.forEach(p => people.set('teacher:' + String(p.teacher_id).trim(), p));
+  const grouped = new Map();
+  for (const t of transactions) {
+    const key = String(t.device_key).trim();
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(t);
+  }
+  const snapshot = devices.map(d => {
+    const key = String(d.device_key || '').trim();
+    const history = grouped.get(key) || [];
+    const active = history.filter(t => isBorrowingStatus(t.status));
+    const tx = active[active.length - 1];
+    const teacher = tx && getTransactionBorrowerType(tx) === 'teacher';
+    const id = tx && (teacher ? tx.teacher_id || tx.borrower_id : tx.student_id || tx.borrower_id);
+    const person = id && people.get((teacher ? 'teacher:' : 'student:') + String(id).trim());
+    const last = !tx && history.reverse().find(t => t.status === STATUS.RETURNED);
+    const date = v => v instanceof Date ? formatDate(v) : v || '';
+    return {device_key:key, asset_no:d.asset_no, device_status:d.device_status,
+      duplicate:active.length > 1, active:!!tx, room:teacher ? 'ครู' : person?.grade_level || '',
+      name:tx ? person?.full_name || tx.borrower_name || '' : '',
+      start:date(tx ? tx.borrow_date : last?.borrow_date), end:date(last?.return_date)};
+  });
+  const packed = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(snapshot))).getBytes());
+  if (packed.length < 100000) cache.put(cacheKey, packed, 120);
+  return snapshot;
+}
+
+function publicInventory_() {
+  const rows = lookupSnapshot_().map(d => {
+    const tx = d.active;
+    const grade = d.room === 'ครู' ? d.room : getGradePrefix(d.room);
     const asset = normalizeAssetNo(d.asset_no);
     const number = asset.match(/(\d+)-?\/\d{4}$/);
     const status = normalizeDeviceStatus(d.device_status);
@@ -271,36 +305,25 @@ function publicInventory_() {
         ? 'loan' : status === STATUS.AVAILABLE ? 'free' : 'unknown'
     };
   });
-  const report = {rows, time:nowText()};
-  cache.put('publicInventory_v2', JSON.stringify(report), 120);
-  return report;
+  return {rows, time:nowText()};
 }
 
 function singleDeviceDetails_(device) {
   const key = String(device.device_key || '').trim();
   if (!key) throw Error('ไม่พบรหัสเครื่อง');
-  const transactions = getRows(SHEETS.TRANSACTIONS).filter(t => String(t.device_key).trim() === key);
-  const active = transactions.filter(t => isBorrowingStatus(t.status));
-  if (active.length > 1) throw Error('มีรายการยืมซ้ำ กรุณาติดต่อผู้ดูแล');
-  const tx = active[0];
-  const last = transactions.reverse().find(t => t.status === STATUS.RETURNED);
+  if (device.duplicate) throw Error('มีรายการยืมซ้ำ กรุณาติดต่อผู้ดูแล');
+  const tx = device.active;
   const status = normalizeDeviceStatus(device.device_status);
   const asset = String(device.asset_no || '');
   const short = normalizeAssetNo(asset).match(/(\d+)-?\/\d{4}$/);
   const result = {
     key, asset, no: short ? short[1] : asset,
     status: status === STATUS.REPAIR ? 'repair' : tx ? 'loan' : status === STATUS.AVAILABLE ? 'free' : 'unknown',
-    active: !!tx, start: tx ? tx.borrow_date : last?.borrow_date || '', end: tx ? '' : last?.return_date || ''
+    active: tx, start: device.start, end: device.end
   };
   if (tx) {
-    const teacher = getTransactionBorrowerType(tx) === 'teacher';
-    const id = teacher ? tx.teacher_id || tx.borrower_id : tx.student_id || tx.borrower_id;
-    const field = teacher ? 'teacher_id' : 'student_id';
-    const person = id && inventoryColumns_(teacher ? SHEETS.TEACHERS : SHEETS.STUDENTS,
-      teacher ? 3 : 8, teacher ? [field,'full_name'] : [field,'full_name','grade_level'])
-      .find(p => String(p[field]).trim() === String(id).trim());
-    result.name = person?.full_name || tx.borrower_name || '';
-    result.room = teacher ? 'ครู' : person?.grade_level || '';
+    result.name = device.name;
+    result.room = device.room;
   }
   return result;
 }
@@ -324,7 +347,7 @@ function lookupLoan_(data) {
   const q = normalizeAssetNo(data.query);
   if (!q || q.length > 120) throw Error('กรุณาตรวจสอบคำค้น');
   if (!data.personal && data.details === true) limitDeviceLookup_();
-  const devices = getRows(SHEETS.CHROMEBOOKS);
+  const devices = data.personal ? getRows(SHEETS.CHROMEBOOKS) : lookupSnapshot_();
   if (!data.personal) {
     const matches = devices.filter(d => {
       const asset = normalizeAssetNo(d.asset_no);
